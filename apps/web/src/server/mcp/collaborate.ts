@@ -593,6 +593,74 @@ export function registerCollaborationTools(
   );
 
   server.registerTool(
+    "delete_attachment",
+    {
+      title: "Delete an agent attachment",
+      description:
+        "Remove a file an agent uploaded to a task assigned to the user, e.g. a wrong screenshot. Only when the user asks. Name it by filename (as get_task lists it) or attachment id. Files people uploaded, and files still shown in a comment or the description, are refused: edit_comment or update_task them out first.",
+      inputSchema: {
+        task: taskRefInput,
+        attachment: z
+          .string()
+          .trim()
+          .min(1)
+          .max(160)
+          .describe("Filename or attachment id."),
+      },
+      outputSchema: {
+        deleted: z.literal(true),
+        filename: z.string(),
+        identifier: z.string(),
+      },
+      annotations: { ...writeHints, destructiveHint: true },
+    },
+    async ({ task: ref, attachment: name }) =>
+      run(async (caller) => {
+        const t = await resolveTask(caller, ref);
+        assertMine(t, auth.userId);
+        const rows = await db
+          .select({
+            id: taskAttachment.id,
+            filename: taskAttachment.filename,
+            uploaderId: taskAttachment.uploaderId,
+            viaAgent: taskAttachment.viaAgent,
+            commentId: taskAttachment.commentId,
+          })
+          .from(taskAttachment)
+          .where(eq(taskAttachment.taskId, t.id));
+        const byId = rows.find((r) => r.id === name);
+        const matches = byId ? [byId] : rows.filter((r) => r.filename === name);
+        if (matches.length === 0) {
+          throw new McpUserError(`No attachment "${name}" on ${t.identifier}.`);
+        }
+        if (matches.length > 1) {
+          throw new McpUserError(
+            `Several attachments are named "${name}": ${matches.map((m) => m.id).join(", ")}. Pass the id.`,
+          );
+        }
+        const a = matches[0]!;
+        if (a.uploaderId !== auth.userId || !a.viaAgent) {
+          throw new McpUserError(
+            "Only files an agent uploaded can be deleted. Leave people's files alone.",
+          );
+        }
+        if (a.commentId || extractFileIds(t.description ?? "").includes(a.id)) {
+          throw new McpUserError(
+            `${a.filename} is still shown in ${a.commentId ? "a comment" : "the description"}. Remove it there first.`,
+          );
+        }
+        await caller.attachment
+          .remove({ boardId: t.boardId, attachmentId: a.id })
+          .catch(userFacing);
+        return ok({
+          deleted: true,
+          filename: a.filename,
+          identifier: t.identifier,
+        });
+      }),
+  );
+
+  server.registerTool(
     "update_task",
     {
       title: "Update task",

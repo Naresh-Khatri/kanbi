@@ -84,6 +84,7 @@ describe("registerTools", () => {
       "confirm_attachment",
       "edit_comment",
       "delete_comment",
+      "delete_attachment",
       "update_task",
       "delete_task",
       "create_milestone",
@@ -125,6 +126,7 @@ describe("registerTools", () => {
       "confirm_attachment",
       "edit_comment",
       "delete_comment",
+      "delete_attachment",
       "update_task",
       "delete_task",
       "list_milestones",
@@ -167,6 +169,7 @@ describe("registerTools", () => {
       "confirm_attachment",
       "edit_comment",
       "delete_comment",
+      "delete_attachment",
       "update_task",
       "delete_task",
       "create_milestone",
@@ -197,9 +200,12 @@ describe("registerTools", () => {
         !writes.includes(tool.name),
       );
       expect(tool.config.annotations?.destructiveHint).toBe(
-        ["delete_comment", "delete_task", "close_milestone"].includes(
-          tool.name,
-        ),
+        [
+          "delete_comment",
+          "delete_attachment",
+          "delete_task",
+          "close_milestone",
+        ].includes(tool.name),
       );
     }
     expect(tools.every((tool) => tool.config.outputSchema)).toBe(true);
