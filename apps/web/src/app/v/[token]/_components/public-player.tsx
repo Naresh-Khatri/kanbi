@@ -1,7 +1,7 @@
 "use client";
 
 import { formatRelative } from "@kanbi/shared";
-import { PlayIcon } from "lucide-react";
+import { LockIcon, PlayIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -17,6 +17,7 @@ type Props = {
   token: string;
   title: string;
   projectName: string;
+  visibility: "public" | "members";
   version: {
     number: number;
     durationMs: number | null;
@@ -27,7 +28,13 @@ type Props = {
   };
 };
 
-export function PublicPlayer({ token, title, projectName, version }: Props) {
+export function PublicPlayer({
+  token,
+  title,
+  projectName,
+  visibility,
+  version,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -152,6 +159,13 @@ export function PublicPlayer({ token, title, projectName, version }: Props) {
               <h1 className="text-lg font-semibold text-balance sm:text-xl">
                 {title}
               </h1>
+              {visibility === "members" && (
+                // members may forward the link; tell them outsiders can't open it
+                <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
+                  <LockIcon aria-hidden="true" className="size-3.5" />
+                  Board only. People outside {projectName} can&apos;t open this link
+                </p>
+              )}
               <p className="text-muted-foreground mt-0.5 text-sm">
                 {projectName}
                 {version.number > 1 && ` · Version ${version.number}`}

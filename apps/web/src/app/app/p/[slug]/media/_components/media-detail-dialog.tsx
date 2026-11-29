@@ -2,31 +2,37 @@
 
 import { formatRelative } from "@kanbi/shared";
 import {
-  CheckIcon,
+  ChevronDownIcon,
   CopyIcon,
-  ExternalLinkIcon,
-  MessageCircleIcon,
+  GlobeIcon,
+  Link2Icon,
+  Link2OffIcon,
+  LockIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogHeader,
   DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastManager } from "@/components/ui/toast";
-import { formatBytes, formatDuration } from "@/lib/media-format";
 import { cn } from "@/lib/utils";
 import { api, type RouterOutputs } from "@/trpc/react";
 
-import { SeenLine } from "./seen-line";
-import { copyShareLink, openWhatsApp, shareUrlFor } from "./share-actions";
+import { IconAction } from "./icon-action";
+import { copyShareLink } from "./share-actions";
 
 export function MediaDetailDialog({
   projectId,
@@ -83,6 +89,10 @@ function DetailBody({
     },
     onError,
   });
+  const setVisibility = api.media.setVisibility.useMutation({
+    onSuccess: refresh,
+    onError,
+  });
   const deleteVersion = api.media.deleteVersion.useMutation({
     onSuccess: () => {
       setSelectedId(null);
@@ -105,207 +115,249 @@ function DetailBody({
     data.versions.find((v) => v.id === data.currentVersionId) ??
     data.versions[0];
 
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle className="pe-8">{data.title}</DialogTitle>
-      </DialogHeader>
-      <DialogPanel className="flex flex-col gap-4">
-        {playing && (
-          <video
-            className="aspect-video w-full rounded-lg bg-black"
-            controls
-            key={playing.id}
-            playsInline
-            poster={playing.posterUrl ?? undefined}
-            preload="metadata"
-            src={playing.videoUrl}
-          />
-        )}
+  const multi = data.versions.length > 1;
 
-        {data.shareToken ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="bg-muted text-muted-foreground min-w-0 flex-1 truncate rounded-md px-2.5 py-1.5 text-xs">
-              {shareUrlFor(data.shareToken)}
-            </code>
+  return (
+    <DialogPanel className="flex flex-col gap-3 pt-14">
+      {playing && (
+        <video
+          className="aspect-video w-full rounded-xl bg-black"
+          controls
+          key={playing.id}
+          playsInline
+          poster={playing.posterUrl ?? undefined}
+          preload="metadata"
+          src={playing.videoUrl}
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-3">
+        <DialogTitle className="min-w-0 text-lg leading-snug font-semibold">
+          {data.title}
+        </DialogTitle>
+        <div className="flex shrink-0 items-center gap-2">
+          <VisibilityPicker
+            canWrite={canWrite}
+            loading={setVisibility.isPending}
+            onChange={(visibility) =>
+              setVisibility.mutate({ projectId, mediaId, visibility })
+            }
+            value={data.visibility}
+          />
+          {data.shareToken ? (
             <Button
-              onClick={() => void copyShareLink(data.shareToken!)}
+              className="shrink-0 rounded-full"
+              onClick={() =>
+                void copyShareLink(data.shareToken!, data.visibility)
+              }
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               <CopyIcon aria-hidden="true" />
-              Copy
+              Copy link
             </Button>
+          ) : (
             <Button
-              onClick={() => openWhatsApp(data.title, data.shareToken!)}
+              className="shrink-0 rounded-full"
+              disabled
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
-              <MessageCircleIcon aria-hidden="true" />
-              WhatsApp
+              <Link2OffIcon aria-hidden="true" />
+              Link off
             </Button>
-            <Button
-              aria-label="Open share page"
-              render={
-                <a
-                  href={`/v/${data.shareToken}`}
-                  rel="noreferrer"
-                  target="_blank"
-                />
-              }
-              size="icon-sm"
-              variant="ghost"
-            >
-              <ExternalLinkIcon />
-            </Button>
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            The share link is off. Turn it on from the card menu to share this
-            video.
-          </p>
-        )}
+          )}
+        </div>
+      </div>
 
-        {playing && playing.viewers.length > 0 && (
-          <ViewerList version={playing.number} viewers={playing.viewers} />
-        )}
+      <VisibilityNote visibility={data.visibility} />
 
-        <section aria-label="Versions" className="flex flex-col gap-1">
-          <h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Versions
-          </h4>
-          <ul className="flex flex-col divide-y rounded-lg border">
-            {data.versions.map((v) => {
-              const current = v.id === data.currentVersionId;
-              return (
-                <li
-                  className={cn(
-                    "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2",
-                    v.id === playing?.id && "bg-accent/40",
-                  )}
-                  key={v.id}
+      {playing && <Stats version={playing} />}
+
+      {multi && (
+        <ul aria-label="Versions" className="flex flex-col">
+          {data.versions.map((v) => {
+            const current = v.id === data.currentVersionId;
+            return (
+              <li
+                className={cn(
+                  "-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5",
+                  v.id === playing?.id && "bg-accent/50",
+                )}
+                key={v.id}
+              >
+                <button
+                  className="flex min-w-0 flex-1 items-baseline gap-2 text-left text-sm"
+                  onClick={() => setSelectedId(v.id)}
+                  type="button"
                 >
-                  <button
-                    className="flex min-w-0 flex-1 flex-col items-start text-left"
-                    onClick={() => setSelectedId(v.id)}
-                    type="button"
-                  >
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      Version {v.number}
-                      {current && (
-                        <Badge variant="secondary">On the link</Badge>
-                      )}
-                    </span>
+                  <span className="font-medium">Version {v.number}</span>
+                  {current ? (
+                    <Link2Icon
+                      aria-label="On the link"
+                      className="text-primary size-3.5 self-center"
+                    />
+                  ) : (
                     <span className="text-muted-foreground truncate text-xs">
-                      {[
-                        formatDuration(v.durationMs),
-                        formatBytes(v.sizeBytes),
-                        v.uploaderName,
-                        formatRelative(v.createdAt),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {formatRelative(v.createdAt)}
                     </span>
-                    <SeenLine stats={v.stats} />
-                  </button>
-                  {canWrite && !current && (
-                    <div className="flex items-center gap-1">
-                      <Button
-                        loading={
-                          makeCurrent.isPending &&
-                          makeCurrent.variables?.versionId === v.id
-                        }
-                        onClick={() =>
-                          makeCurrent.mutate({
-                            projectId,
-                            mediaId,
-                            versionId: v.id,
-                          })
-                        }
-                        size="xs"
-                        variant="outline"
-                      >
-                        <CheckIcon aria-hidden="true" />
-                        Put on link
-                      </Button>
-                      <Button
-                        aria-label={`Delete version ${v.number}`}
-                        loading={
-                          deleteVersion.isPending &&
-                          deleteVersion.variables?.versionId === v.id
-                        }
-                        onClick={() =>
-                          deleteVersion.mutate({
-                            projectId,
-                            mediaId,
-                            versionId: v.id,
-                          })
-                        }
-                        size="icon-xs"
-                        variant="ghost"
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </div>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      </DialogPanel>
-    </>
+                </button>
+                {canWrite && !current && (
+                  <>
+                    <IconAction
+                      label="Put on link"
+                      loading={
+                        makeCurrent.isPending &&
+                        makeCurrent.variables?.versionId === v.id
+                      }
+                      onClick={() =>
+                        makeCurrent.mutate({
+                          projectId,
+                          mediaId,
+                          versionId: v.id,
+                        })
+                      }
+                      size="icon-xs"
+                    >
+                      <Link2Icon />
+                    </IconAction>
+                    <IconAction
+                      label={`Delete version ${v.number}`}
+                      loading={
+                        deleteVersion.isPending &&
+                        deleteVersion.variables?.versionId === v.id
+                      }
+                      onClick={() =>
+                        deleteVersion.mutate({
+                          projectId,
+                          mediaId,
+                          versionId: v.id,
+                        })
+                      }
+                      size="icon-xs"
+                    >
+                      <Trash2Icon />
+                    </IconAction>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </DialogPanel>
   );
 }
 
-type Viewer =
-  RouterOutputs["media"]["get"]["versions"][number]["viewers"][number];
+type Visibility = RouterOutputs["media"]["get"]["visibility"];
 
-function ViewerList({
-  version,
-  viewers,
+const VISIBILITY = {
+  public: { label: "Public", hint: "Anyone with the link", Icon: GlobeIcon },
+  members: {
+    label: "Board only",
+    hint: "Signed-in board members",
+    Icon: LockIcon,
+  },
+} as const;
+
+function VisibilityPicker({
+  value,
+  canWrite,
+  loading,
+  onChange,
 }: {
-  version: number;
-  viewers: Viewer[];
+  value: Visibility;
+  canWrite: boolean;
+  loading: boolean;
+  onChange: (v: Visibility) => void;
 }) {
-  let anon = 0;
-  const rows = viewers.map((v) => ({
-    ...v,
-    label: v.name ?? `Viewer ${++anon}`,
-  }));
+  // read-only viewers get VisibilityNote alone
+  if (!canWrite) return null;
+  const { label, Icon } = VISIBILITY[value];
   return (
-    <section aria-label="Viewers" className="flex flex-col gap-1">
-      <h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-        Who watched version {version}
-      </h4>
-      <ul className="flex flex-col divide-y rounded-lg border">
-        {rows.map((v) => (
-          <li
-            className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
-            key={v.id}
-          >
-            <span
-              className={cn("truncate", !v.name && "text-muted-foreground")}
-            >
-              {v.label}
-            </span>
-            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-              {[
-                v.opens > 1 ? `${v.opens} opens` : "1 open",
-                v.watchedPct >= 100
-                  ? "watched to the end"
-                  : v.watchedPct > 0
-                    ? `${v.watchedPct}% watched`
-                    : "not played",
-                formatRelative(v.lastSeenAt),
-              ].join(" · ")}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-muted-foreground text-xs">
-        Each browser counts once. Names show for people signed in to Kanbi.
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            className="rounded-full"
+            loading={loading}
+            size="sm"
+            variant="secondary"
+          />
+        }
+      >
+        <Icon aria-hidden="true" />
+        {label}
+        <ChevronDownIcon aria-hidden="true" className="opacity-60" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup
+          onValueChange={(v) => v !== value && onChange(v as Visibility)}
+          value={value}
+        >
+          {(Object.keys(VISIBILITY) as Visibility[]).map((key) => {
+            const o = VISIBILITY[key];
+            return (
+              <MenuRadioItem key={key} value={key}>
+                <span className="flex flex-col">
+                  <span className="flex items-center gap-1.5">
+                    <o.Icon aria-hidden="true" className="size-3.5" />
+                    {o.label}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {o.hint}
+                  </span>
+                </span>
+              </MenuRadioItem>
+            );
+          })}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function VisibilityNote({ visibility }: { visibility: Visibility }) {
+  const { hint, Icon } = VISIBILITY[visibility];
+  return (
+    <p className="text-muted-foreground -mt-1 flex items-center gap-1.5 text-sm">
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      {hint} can watch
+    </p>
+  );
+}
+
+// youtube-style: views = total opens of this version
+function Stats({
+  version,
+}: {
+  version: RouterOutputs["media"]["get"]["versions"][number];
+}) {
+  const { opens, viewers, maxWatchedPct } = version.stats;
+  const names = version.viewers.flatMap((v) => (v.name ? [v.name] : []));
+  const detail = [
+    viewers > 0 && `${viewers} ${viewers === 1 ? "person" : "people"}`,
+    maxWatchedPct >= 100
+      ? "watched to the end"
+      : maxWatchedPct > 0
+        ? `up to ${maxWatchedPct}% watched`
+        : viewers > 0 && "not played yet",
+    names.length > 0 && `seen by ${names.join(", ")}`,
+  ].filter(Boolean);
+  return (
+    <div className="bg-muted/60 flex flex-col gap-0.5 rounded-xl px-3 py-2.5 text-sm">
+      <p className="font-medium tabular-nums">
+        {opens === 1 ? "1 view" : `${opens.toLocaleString()} views`}
+        <span className="text-muted-foreground ms-2 font-normal">
+          {formatRelative(version.createdAt)}
+        </span>
       </p>
-    </section>
+      {detail.length > 0 && (
+        <p className="text-muted-foreground first-letter:uppercase">
+          {detail.join(" · ")}
+        </p>
+      )}
+    </div>
   );
 }

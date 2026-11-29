@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, eq, isNotNull } from "drizzle-orm";
 
+import { resolveProjectAccess } from "@/server/api/permissions";
 import type { db as Database } from "@/server/db";
 import { media, mediaVersion, project } from "@/server/db/schema";
 
@@ -18,6 +19,8 @@ export async function loadSharedMedia(db: typeof Database, token: string) {
       id: media.id,
       projectId: media.projectId,
       title: media.title,
+      visibility: media.visibility,
+      createdById: media.createdById,
       projectName: project.name,
       version: {
         id: mediaVersion.id,
@@ -30,6 +33,7 @@ export async function loadSharedMedia(db: typeof Database, token: string) {
         width: mediaVersion.width,
         height: mediaVersion.height,
         createdAt: mediaVersion.createdAt,
+        uploaderId: mediaVersion.uploaderId,
       },
     })
     .from(media)
@@ -38,4 +42,30 @@ export async function loadSharedMedia(db: typeof Database, token: string) {
     .where(and(eq(media.shareToken, token), isNotNull(media.currentVersionId)))
     .limit(1);
   return row ?? null;
+}
+
+type SharedMedia = NonNullable<Awaited<ReturnType<typeof loadSharedMedia>>>;
+
+export async function isProjectMember(
+  db: typeof Database,
+  projectId: string,
+  userId: string | null | undefined,
+) {
+  if (!userId) return false;
+  return resolveProjectAccess({ db, userId, projectId }).then(
+    () => true,
+    () => false,
+  );
+}
+
+export async function sharedAccess(
+  db: typeof Database,
+  row: SharedMedia,
+  userId: string | null | undefined,
+): Promise<"ok" | "sign_in" | "forbidden"> {
+  if (row.visibility === "public") return "ok";
+  if (!userId) return "sign_in";
+  return (await isProjectMember(db, row.projectId, userId))
+    ? "ok"
+    : "forbidden";
 }

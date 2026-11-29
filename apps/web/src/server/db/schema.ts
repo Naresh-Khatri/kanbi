@@ -936,6 +936,12 @@ export const todayItem = createTable(
 
 // ── Media: shareable videos ─────────────────────────────────────────────────
 
+// members = link only opens for signed-in project members
+export const mediaVisibility = pgEnum("kanbi_media_visibility", [
+  "public",
+  "members",
+]);
+
 // new versions keep the link; null token = link turned off
 export const media = createTable(
   "media",
@@ -946,6 +952,7 @@ export const media = createTable(
       .references(() => project.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     shareToken: text("share_token").unique(),
+    visibility: mediaVisibility("visibility").notNull().default("public"),
     currentVersionId: text("current_version_id").references(
       (): AnyPgColumn => mediaVersion.id,
       { onDelete: "set null" },

@@ -1,0 +1,2 @@
+CREATE TYPE "public"."kanbi_media_visibility" AS ENUM('public', 'members');--> statement-breakpoint
+ALTER TABLE "kanbi_media" ADD COLUMN "visibility" "kanbi_media_visibility" DEFAULT 'public' NOT NULL;

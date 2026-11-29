@@ -1,8 +1,13 @@
 import type { NextRequest } from "next/server";
 
 import { getObjectBytes, presignDownload } from "@/lib/r2";
+import { auth } from "@/server/better-auth";
 import { db } from "@/server/db";
-import { loadSharedMedia, VIDEO_URL_TTL_S } from "@/server/media/shared";
+import {
+  loadSharedMedia,
+  sharedAccess,
+  VIDEO_URL_TTL_S,
+} from "@/server/media/shared";
 
 const NOT_FOUND = () =>
   new Response("Not found", {
@@ -13,12 +18,20 @@ const NOT_FOUND = () =>
 // file -> redirect to r2 (range requests stay on r2); poster/og -> bytes, since
 // link-preview crawlers often won't follow redirects for og:image
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ token: string; asset: string }> },
 ) {
   const { token, asset } = await params;
   const row = await loadSharedMedia(db, token).catch(() => null);
   if (!row) return NOT_FOUND();
+  if (row.visibility !== "public") {
+    const session = await auth.api
+      .getSession({ headers: req.headers })
+      .catch(() => null);
+    if ((await sharedAccess(db, row, session?.user.id)) !== "ok") {
+      return NOT_FOUND();
+    }
+  }
   const v = row.version;
 
   if (asset === "file") {
@@ -49,7 +62,10 @@ export async function GET(
     headers: {
       "Content-Type": "image/jpeg",
       // ?v=<version> busts it when a new render goes up
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control":
+        row.visibility === "public"
+          ? "public, max-age=3600"
+          : "private, no-store",
       "Content-Length": String(bytes.byteLength),
     },
   });

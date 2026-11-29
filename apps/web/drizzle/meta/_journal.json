@@ -176,6 +176,13 @@
       "when": 1795968838324,
       "tag": "0024_media_viewer_user",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795970169449,
+      "tag": "0025_media_visibility",
+      "breakpoints": true
     }
   ]
 }

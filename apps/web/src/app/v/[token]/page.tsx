@@ -79,12 +79,20 @@ export default async function SharedVideoPage({
 }) {
   const { token } = await params;
   const data = await loadMedia(token);
-  if (!data || data.status !== "ok") return <MediaUnavailable />;
+  if (!data || data.status !== "ok") {
+    return (
+      <MediaUnavailable
+        reason={data?.status ?? "not_found"}
+        returnUrl={`/v/${token}`}
+      />
+    );
+  }
   return (
     <PublicPlayer
       projectName={data.projectName}
       title={data.title}
       token={token}
+      visibility={data.visibility}
       version={data.version}
     />
   );

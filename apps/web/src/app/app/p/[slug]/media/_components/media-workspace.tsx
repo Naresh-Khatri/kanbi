@@ -83,6 +83,10 @@ export function MediaWorkspace({
     toastManager.add({ type: "error", title: e.message });
   const setLink = api.media.setLink.useMutation({ onError });
   const remove = api.media.delete.useMutation({ onError });
+  const setVisibility = api.media.setVisibility.useMutation({
+    onError,
+    onSuccess: refresh,
+  });
 
   const patch = (id: string, next: Partial<QueuedUpload>) =>
     setQueue((q) => q.map((u) => (u.id === id ? { ...u, ...next } : u)));
@@ -141,7 +145,7 @@ export function MediaWorkspace({
     fileInput.current?.click();
   };
 
-  const onAction = (action: MediaCardAction, item: MediaItem) => {
+  const onAction = (action: MediaCardAction, item: MediaItem): void => {
     switch (action) {
       case "open":
         return setOpenId(item.id);
@@ -152,6 +156,35 @@ export function MediaWorkspace({
       case "delete":
       case "resetLink":
         return setConfirm({ kind: action, item });
+      case "makePublic":
+      case "makeMembersOnly":
+        return setVisibility.mutate(
+          {
+            projectId,
+            mediaId: item.id,
+            visibility: action === "makePublic" ? "public" : "members",
+          },
+          {
+            onSuccess: () =>
+              toastManager.add({
+                type: "success",
+                title:
+                  action === "makePublic"
+                    ? "Anyone with the link can watch"
+                    : "Only board members can watch",
+                actionProps: {
+                  children: "Undo",
+                  onClick: () =>
+                    onAction(
+                      action === "makePublic"
+                        ? "makeMembersOnly"
+                        : "makePublic",
+                      item,
+                    ),
+                },
+              }),
+          },
+        );
       case "enableLink":
       case "disableLink":
         return setLink.mutate(
@@ -191,7 +224,7 @@ export function MediaWorkspace({
         {
           onSuccess: async (r) => {
             await done();
-            if (r.shareToken) void copyShareLink(r.shareToken);
+            if (r.shareToken) void copyShareLink(r.shareToken, item.visibility);
           },
         },
       );

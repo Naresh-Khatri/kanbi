@@ -5,9 +5,10 @@ import {
   CopyIcon,
   EllipsisIcon,
   FilmIcon,
+  GlobeIcon,
   Link2Icon,
   Link2OffIcon,
-  MessageCircleIcon,
+  LockIcon,
   PencilIcon,
   PlayIcon,
   RefreshCwIcon,
@@ -28,7 +29,8 @@ import { formatDuration } from "@/lib/media-format";
 import type { RouterOutputs } from "@/trpc/react";
 
 import { SeenLine } from "./seen-line";
-import { copyShareLink, openWhatsApp } from "./share-actions";
+import { IconAction } from "./icon-action";
+import { copyShareLink } from "./share-actions";
 
 export type MediaItem = RouterOutputs["media"]["list"][number];
 
@@ -39,6 +41,8 @@ export type MediaCardAction =
   | "disableLink"
   | "enableLink"
   | "resetLink"
+  | "makePublic"
+  | "makeMembersOnly"
   | "delete";
 
 export function MediaCard({
@@ -81,6 +85,12 @@ export function MediaCard({
             />
           </span>
         </span>
+        {item.visibility === "members" && (
+          <span className="absolute top-2 left-2 flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white">
+            <LockIcon aria-hidden="true" className="size-3" />
+            Board only
+          </span>
+        )}
         {duration && (
           <span className="absolute right-2 bottom-2 rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">
             {duration}
@@ -134,6 +144,17 @@ export function MediaCard({
                     Turn link on
                   </MenuItem>
                 )}
+                {item.visibility === "public" ? (
+                  <MenuItem onClick={() => onAction("makeMembersOnly", item)}>
+                    <LockIcon />
+                    Make board only
+                  </MenuItem>
+                ) : (
+                  <MenuItem onClick={() => onAction("makePublic", item)}>
+                    <GlobeIcon />
+                    Make public
+                  </MenuItem>
+                )}
                 <MenuSeparator />
                 <MenuItem
                   onClick={() => onAction("delete", item)}
@@ -148,35 +169,24 @@ export function MediaCard({
         </div>
 
         {token ? (
-          <SeenLine stats={item.stats} />
+          <div className="mt-auto flex items-center justify-between gap-2">
+            <SeenLine stats={item.stats} />
+            <IconAction
+              label={
+                item.visibility === "members"
+                  ? "Copy board-only link"
+                  : "Copy link"
+              }
+              onClick={() => void copyShareLink(token, item.visibility)}
+            >
+              <CopyIcon />
+            </IconAction>
+          </div>
         ) : (
           <Badge className="self-start" variant="outline">
             <Link2OffIcon aria-hidden="true" />
             Link off
           </Badge>
-        )}
-
-        {token && (
-          <div className="mt-auto flex gap-2 pt-1">
-            <Button
-              className="flex-1"
-              onClick={() => void copyShareLink(token)}
-              size="sm"
-              variant="outline"
-            >
-              <CopyIcon aria-hidden="true" />
-              Copy link
-            </Button>
-            <Button
-              className="flex-1"
-              onClick={() => openWhatsApp(item.title, token)}
-              size="sm"
-              variant="outline"
-            >
-              <MessageCircleIcon aria-hidden="true" />
-              WhatsApp
-            </Button>
-          </div>
         )}
       </div>
     </article>

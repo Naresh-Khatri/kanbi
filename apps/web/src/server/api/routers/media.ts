@@ -13,7 +13,6 @@ import {
   presignDownload,
   presignUpload,
 } from "@/lib/r2";
-import { resolveProjectAccess } from "@/server/api/permissions";
 import {
   assertCanWrite,
   createTRPCRouter,
@@ -27,7 +26,12 @@ import {
   mediaView,
   user as userTable,
 } from "@/server/db/schema";
-import { loadSharedMedia, VIDEO_URL_TTL_S } from "@/server/media/shared";
+import {
+  isProjectMember,
+  loadSharedMedia,
+  sharedAccess,
+  VIDEO_URL_TTL_S,
+} from "@/server/media/shared";
 
 const VIDEO_MIME_RE = /^video\/(mp4|webm|quicktime)$/;
 const POSTER_TTL_S = 60 * 60;
@@ -196,6 +200,7 @@ export const mediaRouter = createTRPCRouter({
         id: media.id,
         title: media.title,
         shareToken: media.shareToken,
+        visibility: media.visibility,
         createdAt: media.createdAt,
         version: {
           id: mediaVersion.id,
@@ -256,6 +261,7 @@ export const mediaRouter = createTRPCRouter({
         id: row.id,
         title: row.title,
         shareToken: row.shareToken,
+        visibility: row.visibility,
         currentVersionId: row.currentVersionId,
         versions: await Promise.all(
           versions.map(async ({ key, posterKey, ogKey: _og, ...v }) => ({
@@ -474,6 +480,22 @@ export const mediaRouter = createTRPCRouter({
       return { shareToken: token };
     }),
 
+  setVisibility: projectProcedure
+    .input(
+      z.object({
+        mediaId: z.string().min(1),
+        visibility: z.enum(["public", "members"]),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertCanWrite(ctx.access);
+      const row = await loadMedia(ctx.db, input.projectId, input.mediaId);
+      await ctx.db
+        .update(media)
+        .set({ visibility: input.visibility })
+        .where(eq(media.id, row.id));
+    }),
+
   delete: projectProcedure
     .input(z.object({ mediaId: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
@@ -496,11 +518,14 @@ export const mediaRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const row = await loadSharedMedia(ctx.db, input.token);
       if (!row) return { status: "not_found" as const };
+      const access = await sharedAccess(ctx.db, row, ctx.session?.user.id);
+      if (access !== "ok") return { status: access };
       const v = row.version;
       return {
         status: "ok" as const,
         title: row.title,
         projectName: row.projectName,
+        visibility: row.visibility,
         version: {
           number: v.number,
           mime: v.mime,
@@ -523,14 +548,16 @@ export const mediaRouter = createTRPCRouter({
       const row = await loadSharedMedia(ctx.db, input.token);
       if (!row) return { counted: false };
       const userId = ctx.session?.user.id ?? null;
-      if (userId) {
-        const member = await resolveProjectAccess({
-          db: ctx.db,
-          userId,
-          projectId: row.projectId,
-        }).catch(() => null);
-        if (member) return { counted: false };
+      if ((await sharedAccess(ctx.db, row, userId)) !== "ok") {
+        return { counted: false };
       }
+      // public: skip the team so client views stay clean; members-only: the
+      // team is the audience, so only skip whoever made it
+      const skip =
+        row.visibility === "public"
+          ? await isProjectMember(ctx.db, row.projectId, userId)
+          : userId === row.createdById || userId === row.version.uploaderId;
+      if (skip) return { counted: false };
       await ctx.db
         .insert(mediaView)
         .values({
@@ -561,7 +588,7 @@ export const mediaRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const row = await loadSharedMedia(ctx.db, input.token);
       if (!row) return;
-      // only rows recordView made: members never get one
+      // only touches rows recordView made, so skipped viewers stay uncounted
       await ctx.db
         .update(mediaView)
         .set({
