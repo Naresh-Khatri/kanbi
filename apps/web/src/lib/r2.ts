@@ -51,6 +51,13 @@ export function buildAttachmentKey(opts: { taskId: string; filename: string }) {
   return `attachments/${opts.taskId}/${nanoid()}-${safeName}`;
 }
 
+export { MAX_MEDIA_BYTES, MAX_MEDIA_IMAGE_BYTES } from "@/lib/media-limits";
+
+export function buildMediaKey(opts: { projectId: string; filename: string }) {
+  const safeName = opts.filename.replace(/[^\w.-]+/g, "_").slice(0, 80);
+  return `media/${opts.projectId}/${nanoid()}-${safeName}`;
+}
+
 export function buildDocumentFileKey(opts: {
   projectId: string;
   filename: string;

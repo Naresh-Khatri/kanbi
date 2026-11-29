@@ -934,6 +934,85 @@ export const todayItem = createTable(
   ],
 );
 
+// ── Media: shareable videos ─────────────────────────────────────────────────
+
+// new versions keep the link; null token = link turned off
+export const media = createTable(
+  "media",
+  {
+    id: id(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    shareToken: text("share_token").unique(),
+    currentVersionId: text("current_version_id").references(
+      (): AnyPgColumn => mediaVersion.id,
+      { onDelete: "set null" },
+    ),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("media_project_idx").on(t.projectId)],
+);
+
+export const mediaVersion = createTable(
+  "media_version",
+  {
+    id: id(),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    key: text("key").notNull(),
+    filename: text("filename").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    // frame grabbed in the browser at upload; og = 1200x630 card with play badge
+    posterKey: text("poster_key"),
+    ogKey: text("og_key"),
+    durationMs: integer("duration_ms"),
+    width: integer("width"),
+    height: integer("height"),
+    uploaderId: text("uploader_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("media_version_number_uq").on(t.mediaId, t.number),
+    uniqueIndex("media_version_key_uq").on(t.key),
+  ],
+);
+
+// one row per anonymous viewer per version; project members aren't counted
+export const mediaView = createTable(
+  "media_view",
+  {
+    id: id(),
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "cascade" }),
+    versionId: text("version_id")
+      .notNull()
+      .references(() => mediaVersion.id, { onDelete: "cascade" }),
+    viewerKey: text("viewer_key").notNull(),
+    opens: integer("opens").notNull().default(1),
+    watchedPct: integer("watched_pct").notNull().default(0),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("media_view_viewer_uq").on(t.versionId, t.viewerKey),
+    index("media_view_media_idx").on(t.mediaId),
+  ],
+);
+
 // ── Public read-only share link ─────────────────────────────────────────────
 
 export const boardShare = createTable(

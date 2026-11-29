@@ -94,6 +94,8 @@ describe("registerTools", () => {
       "create_doc",
       "update_doc",
       "move_doc",
+      "share_video",
+      "confirm_video",
     ]);
   });
 
@@ -141,6 +143,8 @@ describe("registerTools", () => {
       "create_doc",
       "update_doc",
       "move_doc",
+      "share_video",
+      "confirm_video",
     ]);
     expect(prompts).toEqual(["work"]);
   });
@@ -179,6 +183,8 @@ describe("registerTools", () => {
       "create_doc",
       "update_doc",
       "move_doc",
+      "share_video",
+      "confirm_video",
     ];
     const hints = (name: string) =>
       tools.find((tool) => tool.name === name)?.config.annotations;

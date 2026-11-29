@@ -29,6 +29,7 @@ import {
 } from "./columns";
 import { MCP_ORIGIN, SCOPE_READ, SCOPE_WRITE } from "./config";
 import { registerDocTools } from "./docs";
+import { registerMediaTools } from "./media";
 import { registerFindTools } from "./find";
 import {
   loadProjectContext,
@@ -600,4 +601,5 @@ export function registerTools(server: McpServer, auth: McpAuthorization) {
     read: auth.scopes.includes(SCOPE_READ),
     write: auth.scopes.includes(SCOPE_WRITE),
   });
+  if (auth.scopes.includes(SCOPE_WRITE)) registerMediaTools(server, auth);
 }

@@ -1,6 +1,11 @@
 "use client";
 
-import { FileTextIcon, SettingsIcon, SquareKanbanIcon } from "lucide-react";
+import {
+  FileTextIcon,
+  FilmIcon,
+  SettingsIcon,
+  SquareKanbanIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,15 +16,18 @@ export function ProjectSectionNav({ slug }: { slug: string }) {
   const base = `/app/p/${slug}`;
   const value = pathname.startsWith(`${base}/docs`)
     ? "docs"
-    : pathname.startsWith(`${base}/settings`)
-      ? "settings"
-      : pathname === base || pathname.startsWith(`${base}/t/`)
-        ? "board"
-        : null;
+    : pathname.startsWith(`${base}/media`)
+      ? "media"
+      : pathname.startsWith(`${base}/settings`)
+        ? "settings"
+        : pathname === base || pathname.startsWith(`${base}/t/`)
+          ? "board"
+          : null;
 
   const tabs = [
     { value: "board", href: base, label: "Board", icon: SquareKanbanIcon },
     { value: "docs", href: `${base}/docs`, label: "Docs", icon: FileTextIcon },
+    { value: "media", href: `${base}/media`, label: "Media", icon: FilmIcon },
     {
       value: "settings",
       href: `${base}/settings`,

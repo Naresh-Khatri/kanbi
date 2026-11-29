@@ -1,6 +1,6 @@
 export const SWEEP_GRACE_MS = 24 * 60 * 60 * 1000;
 
-export const STORAGE_PREFIXES = ["attachments/", "docs/"] as const;
+export const STORAGE_PREFIXES = ["attachments/", "docs/", "media/"] as const;
 
 // broader than extractFileIds (any /api/files/<id>, not just img/video src): over-keeping is safe
 const FILE_REF_RE = /\/api\/files\/([A-Za-z0-9_-]+)/g;

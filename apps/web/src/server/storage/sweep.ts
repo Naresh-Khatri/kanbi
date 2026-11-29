@@ -10,6 +10,7 @@ import {
   comment,
   documentFile,
   documentRevision,
+  mediaVersion,
   projectDocument,
   task,
   taskAttachment,
@@ -93,6 +94,17 @@ export async function runStorageSweep(db: typeof Database) {
     knownKeys.add(r.key);
   for (const r of await db.select({ key: documentFile.key }).from(documentFile))
     knownKeys.add(r.key);
+  for (const r of await db
+    .select({
+      key: mediaVersion.key,
+      posterKey: mediaVersion.posterKey,
+      ogKey: mediaVersion.ogKey,
+    })
+    .from(mediaVersion)) {
+    knownKeys.add(r.key);
+    if (r.posterKey) knownKeys.add(r.posterKey);
+    if (r.ogKey) knownKeys.add(r.ogKey);
+  }
 
   const { unusedDocFiles, orphanKeys } = planSweep({
     docFiles,

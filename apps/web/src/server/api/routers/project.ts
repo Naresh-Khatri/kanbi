@@ -37,6 +37,8 @@ import {
   boardColumn,
   documentFile,
   label,
+  media,
+  mediaVersion,
   project,
   projectInvite,
   projectInviteLink,
@@ -502,7 +504,7 @@ export const projectRouter = createTRPCRouter({
 
   delete: projectProcedure.mutation(async ({ ctx, input }) => {
     assertCanAdmin(ctx.access);
-    const [attachments, docFiles] = await Promise.all([
+    const [attachments, docFiles, mediaFiles] = await Promise.all([
       ctx.db
         .select({ key: taskAttachment.key })
         .from(taskAttachment)
@@ -513,10 +515,24 @@ export const projectRouter = createTRPCRouter({
         .select({ key: documentFile.key })
         .from(documentFile)
         .where(eq(documentFile.projectId, input.projectId)),
+      ctx.db
+        .select({
+          key: mediaVersion.key,
+          posterKey: mediaVersion.posterKey,
+          ogKey: mediaVersion.ogKey,
+        })
+        .from(mediaVersion)
+        .innerJoin(media, eq(media.id, mediaVersion.mediaId))
+        .where(eq(media.projectId, input.projectId)),
     ]);
     await ctx.db.delete(project).where(eq(project.id, input.projectId));
     // misses -> nightly storage sweep
-    void deleteObjects([...attachments, ...docFiles].map((f) => f.key));
+    void deleteObjects([
+      ...[...attachments, ...docFiles].map((f) => f.key),
+      ...mediaFiles.flatMap((f) =>
+        [f.key, f.posterKey, f.ogKey].filter((k): k is string => !!k),
+      ),
+    ]);
   }),
 
   setStatus: projectProcedure

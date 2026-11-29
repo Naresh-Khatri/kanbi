@@ -10,6 +10,7 @@ import { documentRouter } from "@/server/api/routers/document";
 import { focusRouter } from "@/server/api/routers/focus";
 import { labelRouter } from "@/server/api/routers/label";
 import { linkRouter } from "@/server/api/routers/link";
+import { mediaRouter } from "@/server/api/routers/media";
 import { milestoneRouter } from "@/server/api/routers/milestone";
 import { notificationRouter } from "@/server/api/routers/notification";
 import { projectRouter } from "@/server/api/routers/project";
@@ -46,6 +47,7 @@ export const appRouter = createTRPCRouter({
   device: deviceRouter,
   focus: focusRouter,
   link: linkRouter,
+  media: mediaRouter,
 });
 
 export type AppRouter = typeof appRouter;
