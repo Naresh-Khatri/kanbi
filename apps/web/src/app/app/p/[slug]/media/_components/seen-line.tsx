@@ -24,7 +24,9 @@ export function SeenLine({ stats }: { stats: Stats }) {
     <p className="text-success-foreground flex items-center gap-1.5 text-xs">
       <EyeIcon aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="truncate">
-        Opened{stats.viewers > 1 ? ` by ${stats.viewers}` : ""}
+        {stats.viewers > 1
+          ? `Opened by ${stats.viewers}${stats.opens > stats.viewers ? ` · ${stats.opens} opens` : ""}`
+          : `Opened${stats.opens > 1 ? ` ${stats.opens} times` : ""}`}
         {watched && ` · ${watched}`}
         {stats.lastSeenAt && ` · ${formatRelative(stats.lastSeenAt)}`}
       </span>

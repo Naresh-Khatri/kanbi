@@ -1000,6 +1000,8 @@ export const mediaView = createTable(
       .notNull()
       .references(() => mediaVersion.id, { onDelete: "cascade" }),
     viewerKey: text("viewer_key").notNull(),
+    // set when a signed-in non-member opens the link -> name in the viewer list
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     opens: integer("opens").notNull().default(1),
     watchedPct: integer("watched_pct").notNull().default(0),
     createdAt: createdAt(),

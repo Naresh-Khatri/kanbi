@@ -154,6 +154,29 @@ export type ViewStats = {
   maxWatchedPct: number;
   lastSeenAt: Date | null;
 };
+
+/** Per-viewer rows, oldest first so anonymous "Viewer N" numbers stay stable. */
+async function viewerLists(db: typeof Database, versionIds: string[]) {
+  const rows = await db
+    .select({
+      id: mediaView.id,
+      versionId: mediaView.versionId,
+      name: userTable.name,
+      opens: mediaView.opens,
+      watchedPct: mediaView.watchedPct,
+      lastSeenAt: mediaView.lastSeenAt,
+    })
+    .from(mediaView)
+    .leftJoin(userTable, eq(userTable.id, mediaView.userId))
+    .where(inArray(mediaView.versionId, versionIds))
+    .orderBy(mediaView.createdAt);
+  const lists = new Map<string, Omit<(typeof rows)[number], "versionId">[]>();
+  for (const { versionId, ...r } of rows) {
+    lists.set(versionId, [...(lists.get(versionId) ?? []), r]);
+  }
+  return lists;
+}
+
 const NO_VIEWS: ViewStats = {
   viewers: 0,
   opens: 0,
@@ -224,10 +247,11 @@ export const mediaRouter = createTRPCRouter({
         .innerJoin(userTable, eq(userTable.id, mediaVersion.uploaderId))
         .where(eq(mediaVersion.mediaId, row.id))
         .orderBy(desc(mediaVersion.number));
-      const stats = await viewStats(
-        ctx.db,
-        versions.map((v) => v.id),
-      );
+      const ids = versions.map((v) => v.id);
+      const [stats, viewers] = await Promise.all([
+        viewStats(ctx.db, ids),
+        viewerLists(ctx.db, ids),
+      ]);
       return {
         id: row.id,
         title: row.title,
@@ -242,6 +266,7 @@ export const mediaRouter = createTRPCRouter({
             }),
             posterUrl: await posterUrl(posterKey),
             stats: stats.get(v.id) ?? NO_VIEWS,
+            viewers: viewers.get(v.id) ?? [],
           })),
         ),
       };
@@ -478,6 +503,7 @@ export const mediaRouter = createTRPCRouter({
         projectName: row.projectName,
         version: {
           number: v.number,
+          mime: v.mime,
           durationMs: v.durationMs,
           width: v.width,
           height: v.height,
@@ -496,10 +522,11 @@ export const mediaRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       const row = await loadSharedMedia(ctx.db, input.token);
       if (!row) return { counted: false };
-      if (ctx.session) {
+      const userId = ctx.session?.user.id ?? null;
+      if (userId) {
         const member = await resolveProjectAccess({
           db: ctx.db,
-          userId: ctx.session.user.id,
+          userId,
           projectId: row.projectId,
         }).catch(() => null);
         if (member) return { counted: false };
@@ -510,11 +537,13 @@ export const mediaRouter = createTRPCRouter({
           mediaId: row.id,
           versionId: row.version.id,
           viewerKey: input.viewerKey,
+          userId,
         })
         .onConflictDoUpdate({
           target: [mediaView.versionId, mediaView.viewerKey],
           set: {
             opens: sql`${mediaView.opens} + 1`,
+            userId: sql`coalesce(excluded.user_id, ${mediaView.userId})`,
             lastSeenAt: new Date(),
           },
         });

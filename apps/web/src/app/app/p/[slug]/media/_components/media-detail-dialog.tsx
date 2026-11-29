@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toastManager } from "@/components/ui/toast";
 import { formatBytes, formatDuration } from "@/lib/media-format";
 import { cn } from "@/lib/utils";
-import { api } from "@/trpc/react";
+import { api, type RouterOutputs } from "@/trpc/react";
 
 import { SeenLine } from "./seen-line";
 import { copyShareLink, openWhatsApp, shareUrlFor } from "./share-actions";
@@ -166,6 +166,10 @@ function DetailBody({
           </p>
         )}
 
+        {playing && playing.viewers.length > 0 && (
+          <ViewerList version={playing.number} viewers={playing.viewers} />
+        )}
+
         <section aria-label="Versions" className="flex flex-col gap-1">
           <h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
             Versions
@@ -251,5 +255,57 @@ function DetailBody({
         </section>
       </DialogPanel>
     </>
+  );
+}
+
+type Viewer =
+  RouterOutputs["media"]["get"]["versions"][number]["viewers"][number];
+
+function ViewerList({
+  version,
+  viewers,
+}: {
+  version: number;
+  viewers: Viewer[];
+}) {
+  let anon = 0;
+  const rows = viewers.map((v) => ({
+    ...v,
+    label: v.name ?? `Viewer ${++anon}`,
+  }));
+  return (
+    <section aria-label="Viewers" className="flex flex-col gap-1">
+      <h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+        Who watched version {version}
+      </h4>
+      <ul className="flex flex-col divide-y rounded-lg border">
+        {rows.map((v) => (
+          <li
+            className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+            key={v.id}
+          >
+            <span
+              className={cn("truncate", !v.name && "text-muted-foreground")}
+            >
+              {v.label}
+            </span>
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+              {[
+                v.opens > 1 ? `${v.opens} opens` : "1 open",
+                v.watchedPct >= 100
+                  ? "watched to the end"
+                  : v.watchedPct > 0
+                    ? `${v.watchedPct}% watched`
+                    : "not played",
+                formatRelative(v.lastSeenAt),
+              ].join(" · ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground text-xs">
+        Each browser counts once. Names show for people signed in to Kanbi.
+      </p>
+    </section>
   );
 }

@@ -50,10 +50,14 @@ export async function generateMetadata({
       url: `/v/${token}`,
       images: image,
       // discord / telegram / slack play this inline; whatsapp shows the card
+      // next resolves images against metadataBase but not videos
       videos: [
         {
-          url: `/v/${token}/file?v=${v.number}`,
-          type: "video/mp4",
+          url: new URL(
+            `/v/${token}/file?v=${v.number}`,
+            process.env.BETTER_AUTH_URL || "http://kanbi.localhost:3333",
+          ).toString(),
+          type: v.mime,
           width: v.width ?? undefined,
           height: v.height ?? undefined,
         },
