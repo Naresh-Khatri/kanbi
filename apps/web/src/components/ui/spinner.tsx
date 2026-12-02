@@ -9,7 +9,7 @@ export function Spinner({
   return (
     <Loader2Icon
       aria-label="Loading"
-      className={cn("animate-spin", className)}
+      className={cn("animate-[spin_0.7s_linear_infinite]", className)}
       role="status"
       {...props}
     />

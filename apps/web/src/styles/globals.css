@@ -152,6 +152,9 @@
   /* fallback when a project has no colour set */
   --color-project-default: #6366f1;
   --spacing-header: 3rem;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root {
@@ -333,4 +336,39 @@
 .ProseMirror img.ProseMirror-selectednode {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* keyboard-opened overlays (enter, esc, ⌘k, c) snap; pointer keeps motion. unlayered = beats utilities */
+:root[data-input="keyboard"]
+  :is(
+    [data-slot="dialog-popup"],
+    [data-slot="dialog-backdrop"],
+    [data-slot="alert-dialog-popup"],
+    [data-slot="alert-dialog-backdrop"],
+    [data-slot="drawer-popup"],
+    [data-slot="drawer-backdrop"],
+    [data-slot="command-dialog-popup"],
+    [data-slot="command-dialog-backdrop"],
+    [data-slot="menu-popup"],
+    [data-slot="context-menu-popup"],
+    [data-slot="select-popup"],
+    [data-slot="combobox-popup"],
+    [data-slot="autocomplete-popup"],
+    [data-slot="popover-popup"],
+    :has(> [data-slot="combobox-popup"]),
+    :has(> [data-slot="autocomplete-popup"])
+  ) {
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="drawer-popup"][data-starting-style],
+  [data-slot="drawer-popup"][data-ending-style] {
+    transform: none;
+    opacity: 0;
+  }
+  [data-slot="drawer-popup"]:not([data-swiping]) {
+    transition-property: opacity;
+    transition-duration: 200ms;
+  }
 }

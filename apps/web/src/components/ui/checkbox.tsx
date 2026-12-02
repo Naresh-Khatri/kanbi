@@ -4,6 +4,10 @@ import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
+// indicator mounts w/ data-starting-style only on check -> preset boxes don't draw
+const CHECK_DRAW =
+  "[stroke-dasharray:1] transition-[stroke-dashoffset] duration-150 ease-out motion-reduce:transition-none";
+
 export function Checkbox({
   className,
   ...props
@@ -18,7 +22,7 @@ export function Checkbox({
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="absolute -inset-px flex items-center justify-center rounded-[.25rem] text-primary-foreground data-unchecked:hidden data-checked:bg-primary data-indeterminate:text-foreground"
+        className="absolute -inset-px flex items-center justify-center rounded-[.25rem] text-primary-foreground data-unchecked:hidden data-checked:bg-primary data-indeterminate:text-foreground [&[data-starting-style]_path]:[stroke-dashoffset:1]"
         data-slot="checkbox-indicator"
         render={(
           props: React.ComponentProps<"span">,
@@ -39,7 +43,11 @@ export function Checkbox({
                 width="24"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                <path d="M5.252 12h13.496" />
+                <path
+                  className={CHECK_DRAW}
+                  d="M5.252 12h13.496"
+                  pathLength={1}
+                />
               </svg>
             ) : (
               <svg
@@ -55,7 +63,11 @@ export function Checkbox({
                 width="24"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
+                <path
+                  className={CHECK_DRAW}
+                  d="M5.252 12.7 10.2 18.63 18.748 5.37"
+                  pathLength={1}
+                />
               </svg>
             )}
           </span>
