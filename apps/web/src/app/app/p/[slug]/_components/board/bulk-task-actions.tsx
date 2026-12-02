@@ -1,6 +1,14 @@
 "use client";
 
-import { ArchiveIcon, ChevronDownIcon, FlagIcon, XIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  CalendarDaysIcon,
+  ChevronDownIcon,
+  FlagIcon,
+  TagIcon,
+  UserIcon,
+  XIcon,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -15,6 +23,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Priority } from "../priority";
 import { PRIORITIES, PRIORITY_META, PriorityIcon } from "../priority";
 import type { ColumnRow } from "./board-types";
+import type { QuickEditField } from "./quick-edit";
 
 export function BulkTaskActions({
   columns,
@@ -23,6 +32,7 @@ export function BulkTaskActions({
   onClear,
   onMove,
   onPriorityChange,
+  onQuickEdit,
   onMilestone,
 }: {
   columns: ColumnRow[];
@@ -31,6 +41,7 @@ export function BulkTaskActions({
   onClear: () => void;
   onMove: (columnId: string) => void;
   onPriorityChange: (priority: Priority) => void;
+  onQuickEdit: (field: QuickEditField) => void;
   /** undefined = board has no open milestones */
   onMilestone?: () => void;
 }) {
@@ -67,6 +78,13 @@ export function BulkTaskActions({
               ))}
             </MenuPopup>
           </Menu>
+          <QuickEditButton
+            hotkey="A"
+            label="Assignee"
+            onClick={() => onQuickEdit("assignee")}
+          >
+            <UserIcon aria-hidden="true" />
+          </QuickEditButton>
           <Menu>
             <MenuTrigger
               render={
@@ -88,6 +106,20 @@ export function BulkTaskActions({
               ))}
             </MenuPopup>
           </Menu>
+          <QuickEditButton
+            hotkey="D"
+            label="Due date"
+            onClick={() => onQuickEdit("due")}
+          >
+            <CalendarDaysIcon aria-hidden="true" />
+          </QuickEditButton>
+          <QuickEditButton
+            hotkey="L"
+            label="Labels"
+            onClick={() => onQuickEdit("labels")}
+          >
+            <TagIcon aria-hidden="true" />
+          </QuickEditButton>
           {onMilestone ? (
             <ToolbarButton
               onClick={onMilestone}
@@ -124,5 +156,36 @@ export function BulkTaskActions({
         </Tooltip>
       </Toolbar>
     </motion.div>
+  );
+}
+
+function QuickEditButton({
+  children,
+  hotkey,
+  label,
+  onClick,
+}: {
+  children: React.ReactNode;
+  hotkey: string;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ToolbarButton
+            onClick={onClick}
+            render={<Button size="sm" variant="ghost" />}
+          />
+        }
+      >
+        {children}
+        {label}
+      </TooltipTrigger>
+      <TooltipPopup>
+        {label} <Kbd>{hotkey}</Kbd>
+      </TooltipPopup>
+    </Tooltip>
   );
 }

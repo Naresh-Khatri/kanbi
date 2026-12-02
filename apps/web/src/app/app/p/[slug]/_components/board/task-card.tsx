@@ -4,6 +4,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ArchiveIcon,
+  CalendarClockIcon,
   FlagIcon,
   GitBranchIcon,
   HourglassIcon,
@@ -13,7 +14,7 @@ import {
   TimerIcon,
   Trash2Icon,
 } from "lucide-react";
-import { formatRelative } from "@kanbi/shared";
+import { formatDate, formatRelative } from "@kanbi/shared";
 import { motion } from "motion/react";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,7 @@ import { useUndoableBoardDelete } from "../use-undoable-board-delete";
 import type { LabelInfo, MemberInfo, TaskRow } from "./board-types";
 import { type TaskUpdate, updateLabel } from "./use-board-updates";
 import { CONTEXT_MENU_PARTS, MENU_PARTS, type MenuParts } from "./menu-parts";
+import { QuickEditMenuItems } from "./quick-edit";
 import { Tip } from "./tip";
 
 const REVEAL =
@@ -187,6 +189,7 @@ function CardBody({
   milestone = null,
   projectKey,
   idleDays,
+  completed = false,
 }: {
   task: TaskRow;
   assignee: MemberInfo | null;
@@ -194,6 +197,7 @@ function CardBody({
   milestone?: string | null;
   projectKey: string;
   idleDays?: number;
+  completed?: boolean;
 }) {
   const visibleLabels = labels.slice(0, MAX_VISIBLE_LABELS);
   const overflowCount = labels.length - visibleLabels.length;
@@ -224,6 +228,7 @@ function CardBody({
           <span className="max-w-24 truncate">{milestone}</span>
         </span>
       ) : null}
+      {task.dueAt ? <DueChip completed={completed} dueAt={task.dueAt} /> : null}
       {task.estimatePomodoros != null ? (
         <span className="text-muted-foreground inline-flex items-center gap-1">
           <TimerIcon aria-hidden="true" className="size-3" />
@@ -250,11 +255,32 @@ function CardBody({
   );
 }
 
+function DueChip({ dueAt, completed }: { dueAt: Date; completed: boolean }) {
+  // stored as utc midnight of the day -> compare iso dates, not instants
+  const iso = new Date(dueAt).toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const overdue = !completed && iso < today;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1",
+        overdue ? "text-destructive-foreground" : "text-muted-foreground",
+      )}
+    >
+      <CalendarClockIcon aria-hidden="true" className="size-3" />
+      <span className="sr-only">{overdue ? "Overdue, due" : "Due"}</span>
+      {formatDate(new Date(`${iso}T00:00:00`))}
+    </span>
+  );
+}
+
 function formatIdle(days: number): string {
   return days < 28 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
 type TaskActions = {
+  taskId: string;
   canWrite: boolean;
   onToday: boolean;
   onCopyLink: () => void;
@@ -273,6 +299,12 @@ function TaskActionItems({
 }) {
   return (
     <>
+      {a.canWrite ? (
+        <>
+          <QuickEditMenuItems parts={P} taskId={a.taskId} />
+          <P.Separator />
+        </>
+      ) : null}
       <P.Item onClick={a.onCopyLink}>
         <Link2Icon aria-hidden="true" /> Copy link
       </P.Item>
@@ -281,6 +313,7 @@ function TaskActionItems({
       </P.Item>
       {a.canWrite ? (
         <>
+          <P.Separator />
           <P.Item onClick={a.onToggleToday}>
             <SunIcon aria-hidden="true" />
             {a.onToday ? "Remove from Today" : "Add to Today"}
@@ -345,6 +378,7 @@ export const TaskCard = memo(function TaskCard({
   }, [focused]);
 
   const actions: TaskActions = {
+    taskId: task.id,
     canWrite,
     onToday: toggleToday.onToday,
     onCopyLink: () => copyBoardTaskLink(task.number),
@@ -457,6 +491,7 @@ export const TaskCard = memo(function TaskCard({
           idleDays={idleDays}
           labels={labels}
           milestone={milestone}
+          completed={completed}
           projectKey={projectKey}
           task={task}
         />

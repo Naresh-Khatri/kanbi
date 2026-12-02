@@ -75,6 +75,13 @@ import { celebrate } from "./celebrate";
 import { QuickAddTaskDialog } from "../quick-add-task-dialog";
 import type { Priority } from "../priority";
 import { BulkTaskActions } from "./bulk-task-actions";
+import {
+  type QuickEditField,
+  QuickEditDialog,
+  type QuickEditPatch,
+  QuickEditProvider,
+  type QuickEditTarget,
+} from "./quick-edit";
 import { SortableColumn } from "./sortable-column";
 import { TaskCardPreview } from "./task-card";
 import { HiddenColumns } from "./hidden-columns";
@@ -95,6 +102,13 @@ import {
 } from "./use-board-updates";
 import { useBoardViewPreferences } from "./use-board-view-preferences";
 import { getTaskViewMode, setTaskViewMode } from "../task-view-mode";
+
+const QUICK_EDIT_KEYS: Record<string, QuickEditField> = {
+  a: "assignee",
+  p: "priority",
+  d: "due",
+  l: "labels",
+};
 
 const DROP_ANIMATION: DropAnimation = {
   duration: 160,
@@ -120,6 +134,25 @@ function positionsForBlock(
     if (after != null) return after - POSITION_STEP * (count - index);
     return POSITION_STEP * (index + 1);
   });
+}
+
+function patchTaskLabels(
+  rows: { taskId: string; labelId: string }[],
+  taskIds: string[],
+  add: string[] | undefined,
+  remove: string[] | undefined,
+) {
+  if (!add?.length && !remove?.length) return rows;
+  const ids = new Set(taskIds);
+  const drop = new Set(remove);
+  const kept = rows.filter((r) => !(ids.has(r.taskId) && drop.has(r.labelId)));
+  const has = new Set(kept.map((r) => `${r.taskId}:${r.labelId}`));
+  for (const taskId of taskIds) {
+    for (const labelId of add ?? []) {
+      if (!has.has(`${taskId}:${labelId}`)) kept.push({ taskId, labelId });
+    }
+  }
+  return kept;
 }
 
 export function BoardView({
@@ -194,6 +227,7 @@ export function BoardView({
     null,
   );
   const [moveTaskIds, setMoveTaskIds] = useState<string[] | null>(null);
+  const [quickEdit, setQuickEdit] = useState<QuickEditTarget | null>(null);
   const closing = useMemo(() => {
     if (!closingMilestoneId) return null;
     const m = milestones.find((x) => x.id === closingMilestoneId);
@@ -442,6 +476,12 @@ export function BoardView({
                       ...(vars.milestoneId !== undefined
                         ? { milestoneId: vars.milestoneId }
                         : {}),
+                      ...(vars.assigneeId !== undefined
+                        ? { assigneeId: vars.assigneeId }
+                        : {}),
+                      ...(vars.dueAt !== undefined
+                        ? { dueAt: vars.dueAt }
+                        : {}),
                       ...(vars.archived !== undefined
                         ? {
                             archivedAt: vars.archived ? new Date() : null,
@@ -449,6 +489,12 @@ export function BoardView({
                         : {}),
                     }
                   : task,
+              ),
+              taskLabels: patchTaskLabels(
+                old.taskLabels,
+                vars.taskIds,
+                vars.addLabelIds,
+                vars.removeLabelIds,
               ),
             }
           : old,
@@ -1036,21 +1082,30 @@ export function BoardView({
       toastManager.add({ title: "No open milestones yet" });
       return;
     }
-    const selected = selectedTaskIdsInVisualOrder();
+    const ids = resolveTargets();
+    if (ids) setMoveTaskIds(ids);
+  }
+
+  function resolveTargets() {
     const sheetId = useTaskSheet.getState().openId;
     // open sheet beats a leftover board selection: that's the task on screen
-    const ids = sheetId
-      ? [sheetId]
-      : selected.length > 0
-        ? selected
-        : focusedTaskId
-          ? [focusedTaskId]
-          : [];
-    if (ids.length === 0) {
-      toastManager.add({ title: "Focus or select a task first" });
-      return;
-    }
-    setMoveTaskIds(ids);
+    if (sheetId) return [sheetId];
+    const selected = selectedTaskIdsInVisualOrder();
+    if (selected.length > 0) return selected;
+    if (focusedTaskId) return [focusedTaskId];
+    toastManager.add({ title: "Focus or select a task first" });
+    return null;
+  }
+
+  function openQuickEdit(field: QuickEditField) {
+    if (!canWrite) return;
+    const taskIds = resolveTargets();
+    if (taskIds) setQuickEdit({ field, taskIds });
+  }
+
+  function applyQuickEdit(taskIds: string[], patch: QuickEditPatch) {
+    if (taskIds.length > 0)
+      bulkUpdateTasks.mutate({ boardId, taskIds, ...patch });
   }
 
   function moveTasksToMilestone(taskIds: string[], milestoneId: string | null) {
@@ -1143,13 +1198,15 @@ export function BoardView({
     !digestOpen &&
     !milestoneForm.open &&
     !closingMilestoneId &&
-    !moveTaskIds;
+    !moveTaskIds &&
+    !quickEdit;
   const kbRef = useRef({
     navColumns,
     focusedTaskId,
     active: navActive,
     canWrite,
     openMilestoneMove,
+    openQuickEdit,
   });
   kbRef.current = {
     navColumns,
@@ -1157,6 +1214,7 @@ export function BoardView({
     active: navActive,
     canWrite,
     openMilestoneMove,
+    openQuickEdit,
   };
 
   const milestoneMoveToken = useAppShell((s) => s.milestoneMoveToken);
@@ -1329,6 +1387,22 @@ export function BoardView({
     cardKeyOpts,
   );
   useHotkeys(
+    ["a", "p", "d", "l"],
+    (e, handler) => {
+      if (
+        useAppShell.getState().aiDraftOpen ||
+        !kbRef.current.active ||
+        !kbRef.current.canWrite
+      )
+        return;
+      const field = QUICK_EDIT_KEYS[handler.keys?.join("") ?? ""];
+      if (!field) return;
+      e.preventDefault();
+      kbRef.current.openQuickEdit(field);
+    },
+    cardKeyOpts,
+  );
+  useHotkeys(
     "esc",
     () => {
       if (
@@ -1342,237 +1416,279 @@ export function BoardView({
     cardKeyOpts,
   );
 
+  const quickEditFns = useRef({ applyQuickEdit, selectedTaskIdsInVisualOrder });
+  quickEditFns.current = { applyQuickEdit, selectedTaskIdsInVisualOrder };
+  const selfId = api.user.me.useQuery().data?.id ?? null;
+  const tasksById = useMemo(
+    () => new Map(tasks.map((t) => [t.id, t])),
+    [tasks],
+  );
+  const quickEditCtx = useMemo(
+    () => ({
+      members,
+      labels,
+      selfId,
+      tasksById,
+      labelsByTask,
+      targetsFor: (taskId: string) =>
+        selectedTaskIds.size > 1 && selectedTaskIds.has(taskId)
+          ? quickEditFns.current.selectedTaskIdsInVisualOrder()
+          : [taskId],
+      apply: (taskIds: string[], patch: QuickEditPatch) =>
+        quickEditFns.current.applyQuickEdit(taskIds, patch),
+      openDialog: setQuickEdit,
+    }),
+    [members, labels, selfId, tasksById, labelsByTask, selectedTaskIds],
+  );
+
   return (
     <main className="relative flex min-h-0 flex-1 flex-col">
-      <BoardToolbar
-        archivedCount={archivedTasks.length}
-        expanded={toolbarExpanded}
-        filters={filters}
-        labels={labels}
-        members={members}
-        onChange={(next) => {
-          if (next.updated !== filters.updated) setKeptIds(new Set());
-          setFilters(next);
-        }}
-        onExpandedChange={setToolbarExpanded}
-        onMarkAllSeen={() => markSeen()}
-        updateCount={updates.size}
-        onOpenArchive={() => setArchiveOpen(true)}
-        onOpenDigest={() => setDigestOpen(true)}
-        milestoneMenu={
-          openMilestones.length > 0 || milestoneFilter !== null ? (
-            <MilestoneMenu
-              canWrite={canWrite}
-              filter={milestoneFilter}
-              milestones={openMilestones}
-              onClose={setClosingMilestoneId}
-              onCreate={() => setMilestoneForm({ open: true, milestone: null })}
-              onEdit={(id) => {
-                const m = milestones.find((x) => x.id === id);
-                if (m) setMilestoneForm({ open: true, milestone: m });
-              }}
-              onFilterChange={setMilestoneFilter}
-              settingsHref={`/app/p/${projectSlug}/settings/milestones`}
-            />
-          ) : null
-        }
-        ref={searchInputRef}
-        totalCount={totalCount}
-        visibleCount={visibleCount}
-      />
-      <DndContext
-        collisionDetection={collisionDetection}
-        onDragCancel={canWrite ? onDragCancel : undefined}
-        onDragEnd={canWrite ? onDragEnd : undefined}
-        onDragMove={canWrite ? onDragMove : undefined}
-        onDragOver={canWrite ? onDragOver : undefined}
-        onDragStart={canWrite ? onDragStart : undefined}
-        sensors={sensors}
-      >
-        <div className="min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto md:snap-none">
-          <div className="flex h-full min-w-max gap-3 p-4 md:gap-4 md:p-6">
-            <SortableContext
-              items={visibleColumns.map((c) => c.id)}
-              strategy={horizontalListSortingStrategy}
-            >
-              {visibleColumns.map((col) => {
-                const sort = preferences.sorts[col.id] ?? {
-                  mode: "manual" as const,
-                  dir: "asc" as const,
-                };
-                return (
-                  <SortableColumn
-                    boardId={boardId}
-                    canWrite={canWrite}
-                    collapsed={preferences.collapsedColumnIds.includes(col.id)}
-                    column={col}
-                    dropTarget={
-                      dropTarget?.columnId === col.id ? dropTarget : null
-                    }
-                    focusedTaskId={focusedTaskId}
-                    key={col.id}
-                    labelsByTask={cardLabelsByTask}
-                    membersById={membersById}
-                    milestoneNameById={milestoneNameById}
-                    onAddTask={handleAddTask}
-                    onCollapseChange={(collapsed) =>
-                      setColumnCollapsed(col.id, collapsed)
-                    }
-                    onHide={() => hideColumn(col.id)}
-                    onMoveLeft={() => moveColumnByOffset(col.id, -1)}
-                    onMoveRight={() => moveColumnByOffset(col.id, 1)}
-                    onOpenTask={handleOpenTask}
-                    onToggleTaskSelection={toggleTaskSelection}
-                    onSortChange={(mode, dir) =>
-                      setColumnSort(col.id, mode, dir)
-                    }
-                    isDefaultColumn={preferences.defaultColumnId === col.id}
-                    onDefaultColumnChange={(isDefault) =>
-                      setDefaultColumnId(isDefault ? col.id : null)
-                    }
-                    projectKey={projectKey}
-                    selectedTaskIds={selectedTaskIds}
-                    sortBlocked={sortBlockedColumnId === col.id}
-                    sortDir={sort.dir}
-                    sortMode={sort.mode}
-                    tasks={tasksByColumn.get(col.id) ?? []}
-                    updates={updates}
-                    lastActivity={lastActivity}
-                    deletionTaskCount={taskCountsByColumn.get(col.id)?.all ?? 0}
-                    totalTaskCount={taskCountsByColumn.get(col.id)?.active ?? 0}
-                    columns={sortedColumns}
-                  />
-                );
-              })}
-            </SortableContext>
-            {canWrite ? <AddColumn boardId={boardId} /> : null}
-            <HiddenColumns
-              columns={hiddenColumns}
-              onShow={(columnId) => setColumnHidden(columnId, false)}
-            />
-          </div>
-        </div>
-        <DragOverlay
-          dropAnimation={DROP_ANIMATION}
-          style={{ willChange: "transform" }}
-        >
-          {active?.kind === "task" ? (
-            <div className="relative">
-              <TaskCardPreview
-                assignee={active.assignee}
-                labels={active.labels}
-                projectKey={projectKey}
-                task={active.task}
-              />
-              {selectedTaskIds.has(active.task.id) &&
-              selectedTaskIds.size > 1 ? (
-                <Badge
-                  className="absolute -end-2 -top-2 tabular-nums shadow-sm/5"
-                  size="sm"
-                  variant="info"
-                >
-                  +{selectedTaskIds.size - 1}
-                </Badge>
-              ) : null}
-            </div>
-          ) : active?.kind === "column" ? (
-            <div className="bg-popover w-72 -rotate-1 rounded-xl border p-3 shadow-lg/10">
-              <div className="text-sm font-medium">{active.column.name}</div>
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
-      {canWrite && selectedTaskIds.size > 0 ? (
-        <BulkTaskActions
-          columns={sortedColumns}
-          count={selectedTaskIds.size}
-          onArchive={archiveSelectedTasks}
-          onClear={clearTaskSelection}
-          onMove={moveSelectedTasks}
-          onPriorityChange={setSelectedPriority}
-          onMilestone={
-            openMilestones.length > 0 ? openMilestoneMove : undefined
-          }
-        />
-      ) : null}
-      <TaskSheetHost
-        boardId={boardId}
-        canWrite={canWrite}
-        columns={columns}
-        labels={labels}
-        onExpand={expandTask}
-        onSeen={keepSeen}
-        projectId={projectId}
-        projectKey={projectKey}
-        projectSlug={projectSlug}
-        taskLabels={taskLabels}
-        tasks={tasks}
-        tickets={ticketItems}
-      />
-      <ArchivePanel
-        boardId={boardId}
-        canWrite={canWrite}
-        columnNameById={columnNameById}
-        onOpenChange={setArchiveOpen}
-        open={archiveOpen}
-        tasks={archivedTasks}
-      />
-      <MilestoneFormDialog
-        boardId={boardId}
-        milestone={milestoneForm.milestone}
-        onOpenChange={(open) => setMilestoneForm((f) => ({ ...f, open }))}
-        onSaved={(row) => {
-          if (!milestoneForm.milestone) setMilestoneFilter(row.id);
-        }}
-        open={milestoneForm.open}
-      />
-      <MoveToMilestoneDialog
-        count={moveTaskIds?.length ?? 0}
-        current={moveCurrent}
-        milestones={openMilestones}
-        onOpenChange={(open) => {
-          if (!open) setMoveTaskIds(null);
-        }}
-        onSelect={(id) => {
-          if (moveTaskIds) moveTasksToMilestone(moveTaskIds, id);
-        }}
-        open={moveTaskIds !== null}
-      />
-      <CloseMilestoneDialog
-        boardId={boardId}
-        finishedCount={closing?.finished ?? 0}
-        milestone={closing?.milestone ?? null}
-        onClosed={(id) => {
-          if (milestoneFilter === id) setMilestoneFilter(null);
-        }}
-        onOpenChange={(open) => {
-          if (!open) setClosingMilestoneId(null);
-        }}
-        otherMilestones={openMilestones.filter(
-          (m) => m.id !== closingMilestoneId,
-        )}
-        projectSlug={projectSlug}
-        unfinishedCount={closing?.unfinished ?? 0}
-      />
-      <DigestPanel
-        boardId={boardId}
-        canWrite={canWrite}
-        members={members}
-        onOpenChange={setDigestOpen}
-        onOpenTask={handleOpenTask}
-        open={digestOpen}
-      />
-      {columns.length > 0 ? (
-        <QuickAddTaskDialog
-          boardId={boardId}
-          columns={columns}
-          initialColumnId={quickAddColumnId}
+      <QuickEditProvider value={quickEditCtx}>
+        <BoardToolbar
+          archivedCount={archivedTasks.length}
+          expanded={toolbarExpanded}
+          filters={filters}
           labels={labels}
-          onOpenChange={setQuickAddOpen}
-          open={quickAddOpen}
-          projectId={projectId}
+          members={members}
+          onChange={(next) => {
+            if (next.updated !== filters.updated) setKeptIds(new Set());
+            setFilters(next);
+          }}
+          onExpandedChange={setToolbarExpanded}
+          onMarkAllSeen={() => markSeen()}
+          updateCount={updates.size}
+          onOpenArchive={() => setArchiveOpen(true)}
+          onOpenDigest={() => setDigestOpen(true)}
+          milestoneMenu={
+            openMilestones.length > 0 || milestoneFilter !== null ? (
+              <MilestoneMenu
+                canWrite={canWrite}
+                filter={milestoneFilter}
+                milestones={openMilestones}
+                onClose={setClosingMilestoneId}
+                onCreate={() =>
+                  setMilestoneForm({ open: true, milestone: null })
+                }
+                onEdit={(id) => {
+                  const m = milestones.find((x) => x.id === id);
+                  if (m) setMilestoneForm({ open: true, milestone: m });
+                }}
+                onFilterChange={setMilestoneFilter}
+                settingsHref={`/app/p/${projectSlug}/settings/milestones`}
+              />
+            ) : null
+          }
+          ref={searchInputRef}
+          totalCount={totalCount}
+          visibleCount={visibleCount}
         />
-      ) : null}
+        <DndContext
+          collisionDetection={collisionDetection}
+          onDragCancel={canWrite ? onDragCancel : undefined}
+          onDragEnd={canWrite ? onDragEnd : undefined}
+          onDragMove={canWrite ? onDragMove : undefined}
+          onDragOver={canWrite ? onDragOver : undefined}
+          onDragStart={canWrite ? onDragStart : undefined}
+          sensors={sensors}
+        >
+          <div className="min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto md:snap-none">
+            <div className="flex h-full min-w-max gap-3 p-4 md:gap-4 md:p-6">
+              <SortableContext
+                items={visibleColumns.map((c) => c.id)}
+                strategy={horizontalListSortingStrategy}
+              >
+                {visibleColumns.map((col) => {
+                  const sort = preferences.sorts[col.id] ?? {
+                    mode: "manual" as const,
+                    dir: "asc" as const,
+                  };
+                  return (
+                    <SortableColumn
+                      boardId={boardId}
+                      canWrite={canWrite}
+                      collapsed={preferences.collapsedColumnIds.includes(
+                        col.id,
+                      )}
+                      column={col}
+                      dropTarget={
+                        dropTarget?.columnId === col.id ? dropTarget : null
+                      }
+                      focusedTaskId={focusedTaskId}
+                      key={col.id}
+                      labelsByTask={cardLabelsByTask}
+                      membersById={membersById}
+                      milestoneNameById={milestoneNameById}
+                      onAddTask={handleAddTask}
+                      onCollapseChange={(collapsed) =>
+                        setColumnCollapsed(col.id, collapsed)
+                      }
+                      onHide={() => hideColumn(col.id)}
+                      onMoveLeft={() => moveColumnByOffset(col.id, -1)}
+                      onMoveRight={() => moveColumnByOffset(col.id, 1)}
+                      onOpenTask={handleOpenTask}
+                      onToggleTaskSelection={toggleTaskSelection}
+                      onSortChange={(mode, dir) =>
+                        setColumnSort(col.id, mode, dir)
+                      }
+                      isDefaultColumn={preferences.defaultColumnId === col.id}
+                      onDefaultColumnChange={(isDefault) =>
+                        setDefaultColumnId(isDefault ? col.id : null)
+                      }
+                      projectKey={projectKey}
+                      selectedTaskIds={selectedTaskIds}
+                      sortBlocked={sortBlockedColumnId === col.id}
+                      sortDir={sort.dir}
+                      sortMode={sort.mode}
+                      tasks={tasksByColumn.get(col.id) ?? []}
+                      updates={updates}
+                      lastActivity={lastActivity}
+                      deletionTaskCount={
+                        taskCountsByColumn.get(col.id)?.all ?? 0
+                      }
+                      totalTaskCount={
+                        taskCountsByColumn.get(col.id)?.active ?? 0
+                      }
+                      columns={sortedColumns}
+                    />
+                  );
+                })}
+              </SortableContext>
+              {canWrite ? <AddColumn boardId={boardId} /> : null}
+              <HiddenColumns
+                columns={hiddenColumns}
+                onShow={(columnId) => setColumnHidden(columnId, false)}
+              />
+            </div>
+          </div>
+          <DragOverlay
+            dropAnimation={DROP_ANIMATION}
+            style={{ willChange: "transform" }}
+          >
+            {active?.kind === "task" ? (
+              <div className="relative">
+                <TaskCardPreview
+                  assignee={active.assignee}
+                  labels={active.labels}
+                  projectKey={projectKey}
+                  task={active.task}
+                />
+                {selectedTaskIds.has(active.task.id) &&
+                selectedTaskIds.size > 1 ? (
+                  <Badge
+                    className="absolute -end-2 -top-2 tabular-nums shadow-sm/5"
+                    size="sm"
+                    variant="info"
+                  >
+                    +{selectedTaskIds.size - 1}
+                  </Badge>
+                ) : null}
+              </div>
+            ) : active?.kind === "column" ? (
+              <div className="bg-popover w-72 -rotate-1 rounded-xl border p-3 shadow-lg/10">
+                <div className="text-sm font-medium">{active.column.name}</div>
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+        {canWrite && selectedTaskIds.size > 0 ? (
+          <BulkTaskActions
+            columns={sortedColumns}
+            count={selectedTaskIds.size}
+            onArchive={archiveSelectedTasks}
+            onClear={clearTaskSelection}
+            onMove={moveSelectedTasks}
+            onPriorityChange={setSelectedPriority}
+            onQuickEdit={(field) =>
+              setQuickEdit({ field, taskIds: selectedTaskIdsInVisualOrder() })
+            }
+            onMilestone={
+              openMilestones.length > 0 ? openMilestoneMove : undefined
+            }
+          />
+        ) : null}
+        <TaskSheetHost
+          boardId={boardId}
+          canWrite={canWrite}
+          columns={columns}
+          labels={labels}
+          onExpand={expandTask}
+          onSeen={keepSeen}
+          projectId={projectId}
+          projectKey={projectKey}
+          projectSlug={projectSlug}
+          taskLabels={taskLabels}
+          tasks={tasks}
+          tickets={ticketItems}
+        />
+        <ArchivePanel
+          boardId={boardId}
+          canWrite={canWrite}
+          columnNameById={columnNameById}
+          onOpenChange={setArchiveOpen}
+          open={archiveOpen}
+          tasks={archivedTasks}
+        />
+        <MilestoneFormDialog
+          boardId={boardId}
+          milestone={milestoneForm.milestone}
+          onOpenChange={(open) => setMilestoneForm((f) => ({ ...f, open }))}
+          onSaved={(row) => {
+            if (!milestoneForm.milestone) setMilestoneFilter(row.id);
+          }}
+          open={milestoneForm.open}
+        />
+        <QuickEditDialog
+          onClose={() => setQuickEdit(null)}
+          target={quickEdit}
+        />
+        <MoveToMilestoneDialog
+          count={moveTaskIds?.length ?? 0}
+          current={moveCurrent}
+          milestones={openMilestones}
+          onOpenChange={(open) => {
+            if (!open) setMoveTaskIds(null);
+          }}
+          onSelect={(id) => {
+            if (moveTaskIds) moveTasksToMilestone(moveTaskIds, id);
+          }}
+          open={moveTaskIds !== null}
+        />
+        <CloseMilestoneDialog
+          boardId={boardId}
+          finishedCount={closing?.finished ?? 0}
+          milestone={closing?.milestone ?? null}
+          onClosed={(id) => {
+            if (milestoneFilter === id) setMilestoneFilter(null);
+          }}
+          onOpenChange={(open) => {
+            if (!open) setClosingMilestoneId(null);
+          }}
+          otherMilestones={openMilestones.filter(
+            (m) => m.id !== closingMilestoneId,
+          )}
+          projectSlug={projectSlug}
+          unfinishedCount={closing?.unfinished ?? 0}
+        />
+        <DigestPanel
+          boardId={boardId}
+          canWrite={canWrite}
+          members={members}
+          onOpenChange={setDigestOpen}
+          onOpenTask={handleOpenTask}
+          open={digestOpen}
+        />
+        {columns.length > 0 ? (
+          <QuickAddTaskDialog
+            boardId={boardId}
+            columns={columns}
+            initialColumnId={quickAddColumnId}
+            labels={labels}
+            onOpenChange={setQuickAddOpen}
+            open={quickAddOpen}
+            projectId={projectId}
+          />
+        ) : null}
+      </QuickEditProvider>
     </main>
   );
 }

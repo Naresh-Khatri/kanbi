@@ -18,7 +18,7 @@ import type { db as Database } from "@/server/db";
 import { POSITION_STEP, positionAtEnd, positionBetween } from "@/lib/position";
 import { deleteObjects } from "@/lib/r2";
 import { stripReplyPrefix } from "@/lib/task-title";
-import { recordActivity } from "@/server/activity/record";
+import { recordActivities, recordActivity } from "@/server/activity/record";
 import { assertOpenMilestone } from "@/server/api/routers/milestone";
 import { AiNotConfiguredError, draftModel } from "@/server/ai/model";
 import {
@@ -613,52 +613,160 @@ export const taskRouter = createTRPCRouter({
           priority: priorityEnum.optional(),
           archived: z.boolean().optional(),
           milestoneId: z.string().min(1).nullable().optional(),
+          assigneeId: z.string().min(1).nullable().optional(),
+          dueAt: z.date().nullable().optional(),
+          addLabelIds: z.array(z.string().min(1)).max(50).optional(),
+          removeLabelIds: z.array(z.string().min(1)).max(50).optional(),
         })
         .refine(
           (input) =>
             input.priority !== undefined ||
             input.archived !== undefined ||
-            input.milestoneId !== undefined,
+            input.milestoneId !== undefined ||
+            input.assigneeId !== undefined ||
+            input.dueAt !== undefined ||
+            !!input.addLabelIds?.length ||
+            !!input.removeLabelIds?.length,
           { message: "Choose at least one update." },
         ),
     )
     .mutation(async ({ ctx, input }) => {
       assertCanWrite(ctx.access);
+      const { boardId } = input;
       const taskIds = [...new Set(input.taskIds)];
+      const addLabelIds = [...new Set(input.addLabelIds ?? [])];
+      const removeLabelIds = [...new Set(input.removeLabelIds ?? [])];
       const updates: {
         priority?: z.infer<typeof priorityEnum>;
         archivedAt?: Date | null;
         milestoneId?: string | null;
+        assigneeId?: string | null;
+        dueAt?: Date | null;
       } = {};
       if (input.priority !== undefined) updates.priority = input.priority;
       if (input.milestoneId !== undefined) {
         if (input.milestoneId) {
-          await assertOpenMilestone(ctx.db, input.boardId, input.milestoneId);
+          await assertOpenMilestone(ctx.db, boardId, input.milestoneId);
         }
         updates.milestoneId = input.milestoneId;
       }
       if (input.archived !== undefined) {
         updates.archivedAt = input.archived ? new Date() : null;
       }
-      await ctx.db.transaction(async (tx) => {
+      if (input.assigneeId !== undefined) {
+        if (input.assigneeId) {
+          await assertProjectAssignees(ctx.db, ctx.access.projectId, [
+            input.assigneeId,
+          ]);
+        }
+        updates.assigneeId = input.assigneeId;
+      }
+      if (input.dueAt !== undefined) updates.dueAt = input.dueAt;
+      const labelIds = [...addLabelIds, ...removeLabelIds];
+      if (labelIds.length > 0) {
+        const found = await ctx.db
+          .select({ id: label.id })
+          .from(label)
+          .where(and(eq(label.boardId, boardId), inArray(label.id, labelIds)));
+        if (missingReferenceIds(labelIds, found).length > 0) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Label not found" });
+        }
+      }
+
+      const previous = await ctx.db.transaction(async (tx) => {
         const existing = await tx
-          .select({ id: task.id })
+          .select({
+            id: task.id,
+            title: task.title,
+            priority: task.priority,
+            assigneeId: task.assigneeId,
+            dueAt: task.dueAt,
+          })
           .from(task)
-          .where(
-            and(eq(task.boardId, input.boardId), inArray(task.id, taskIds)),
-          )
+          .where(and(eq(task.boardId, boardId), inArray(task.id, taskIds)))
           .for("update");
         if (existing.length !== taskIds.length) {
           throw new TRPCError({ code: "NOT_FOUND" });
         }
-        await tx
-          .update(task)
-          .set(updates)
-          .where(
-            and(eq(task.boardId, input.boardId), inArray(task.id, taskIds)),
-          );
+        if (Object.keys(updates).length > 0) {
+          await tx
+            .update(task)
+            .set(updates)
+            .where(and(eq(task.boardId, boardId), inArray(task.id, taskIds)));
+        }
+        if (addLabelIds.length > 0) {
+          await tx
+            .insert(taskLabel)
+            .values(
+              taskIds.flatMap((taskId) =>
+                addLabelIds.map((labelId) => ({ taskId, labelId })),
+              ),
+            )
+            .onConflictDoNothing();
+        }
+        if (removeLabelIds.length > 0) {
+          await tx
+            .delete(taskLabel)
+            .where(
+              and(
+                inArray(taskLabel.taskId, taskIds),
+                inArray(taskLabel.labelId, removeLabelIds),
+              ),
+            );
+        }
+        return existing;
       });
-      bus.emitBoard(input.boardId, { scope: "task", ids: taskIds });
+      bus.emitBoard(boardId, { scope: "task", ids: taskIds });
+
+      // only real changes count -> idle/last-activity stay honest
+      const changes = previous.flatMap((row) => {
+        const fields: string[] = [];
+        if (updates.priority !== undefined && updates.priority !== row.priority)
+          fields.push("priority");
+        if (
+          updates.assigneeId !== undefined &&
+          updates.assigneeId !== row.assigneeId
+        )
+          fields.push("assigneeId");
+        if (
+          updates.dueAt !== undefined &&
+          updates.dueAt?.getTime() !== row.dueAt?.getTime()
+        )
+          fields.push("dueAt");
+        if (labelIds.length > 0) fields.push("labels");
+        return fields.length > 0
+          ? [{ taskId: row.id, verb: "task.updated", payload: { fields } }]
+          : [];
+      });
+      await recordActivities(ctx, boardId, changes);
+
+      if (updates.assigneeId !== undefined) {
+        const pending: Parameters<typeof createNotifications>[1] = [];
+        for (const row of previous) {
+          if (row.assigneeId === updates.assigneeId) continue;
+          const base = {
+            actorId: ctx.session.user.id,
+            boardId,
+            taskId: row.id,
+            data: { title: row.title },
+          };
+          if (row.assigneeId) {
+            pending.push({
+              ...base,
+              userId: row.assigneeId,
+              type: "task.unassigned",
+            });
+          }
+          if (updates.assigneeId) {
+            pending.push({
+              ...base,
+              userId: updates.assigneeId,
+              type: "task.assigned",
+            });
+          }
+        }
+        if (pending.length > 0) await createNotifications(ctx.db, pending);
+      }
     }),
 
   archive: boardProcedure
