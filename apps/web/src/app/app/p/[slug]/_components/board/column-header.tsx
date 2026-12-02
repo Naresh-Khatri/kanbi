@@ -84,6 +84,7 @@ import { CONTEXT_MENU_PARTS, MENU_PARTS, type MenuParts } from "./menu-parts";
 import { Tip } from "./tip";
 
 const SORT_LABELS: Record<Exclude<ColumnSortMode, "manual">, string> = {
+  number: "Ticket ID",
   priority: "Priority",
   assignee: "Assignee",
   dueAt: "Due date",

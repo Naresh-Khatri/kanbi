@@ -18,7 +18,14 @@ import {
 import { taskReadColumns } from "@/server/tasks/columns";
 
 const columnSortSchema = z.object({
-  mode: z.enum(["manual", "priority", "assignee", "dueAt", "createdAt"]),
+  mode: z.enum([
+    "manual",
+    "number",
+    "priority",
+    "assignee",
+    "dueAt",
+    "createdAt",
+  ]),
   dir: z.enum(["asc", "desc"]),
 });
 

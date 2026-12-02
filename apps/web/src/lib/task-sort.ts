@@ -1,5 +1,6 @@
 export type ColumnSortMode =
   | "manual"
+  | "number"
   | "priority"
   | "assignee"
   | "dueAt"
@@ -17,6 +18,7 @@ const PRIORITY_RANK: Record<string, number> = {
 
 type SortableTask = {
   id: string;
+  number: number;
   position: number;
   priority: string;
   assigneeId: string | null;
@@ -39,6 +41,8 @@ export function compareTasks(
     a.position - b.position || (a.id < b.id ? -1 : 1);
 
   switch (mode) {
+    case "number":
+      return (a, b) => (a.number - b.number) * sign;
     case "priority":
       return (a, b) => {
         const diff =

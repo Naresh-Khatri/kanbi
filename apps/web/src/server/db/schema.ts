@@ -414,7 +414,13 @@ export const boardViewPreference = createTable(
         Record<
           string,
           {
-            mode: "manual" | "priority" | "assignee" | "dueAt" | "createdAt";
+            mode:
+              | "manual"
+              | "number"
+              | "priority"
+              | "assignee"
+              | "dueAt"
+              | "createdAt";
             dir: "asc" | "desc";
           }
         >
