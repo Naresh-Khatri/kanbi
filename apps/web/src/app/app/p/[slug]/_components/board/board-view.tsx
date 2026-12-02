@@ -543,7 +543,8 @@ export function BoardView({
         searchInputRef.current?.select();
       });
     },
-    { preventDefault: true },
+    // lib matches e.code ("slash") by default -> "/" never fires
+    { preventDefault: true, useKey: true },
   );
 
   const labelsByTask = useMemo(() => {
@@ -1304,9 +1305,10 @@ export function BoardView({
     }
   }
 
+  // lib drops presses w/ unlisted modifiers -> shift variants needed for e.shiftKey
   const cardKeyOpts = { enableOnFormTags: false } as const;
   useHotkeys(
-    "down",
+    "down, shift+down",
     (e) => {
       if (
         useAppShell.getState().aiDraftOpen ||
@@ -1320,7 +1322,7 @@ export function BoardView({
     cardKeyOpts,
   );
   useHotkeys(
-    "up",
+    "up, shift+up",
     (e) => {
       if (
         useAppShell.getState().aiDraftOpen ||
@@ -1334,7 +1336,7 @@ export function BoardView({
     cardKeyOpts,
   );
   useHotkeys(
-    "right",
+    "right, shift+right",
     (e) => {
       if (
         useAppShell.getState().aiDraftOpen ||
@@ -1348,7 +1350,7 @@ export function BoardView({
     cardKeyOpts,
   );
   useHotkeys(
-    "left",
+    "left, shift+left",
     (e) => {
       if (
         useAppShell.getState().aiDraftOpen ||
@@ -1377,7 +1379,7 @@ export function BoardView({
     cardKeyOpts,
   );
   useHotkeys(
-    "x",
+    "x, shift+x",
     (e) => {
       if (
         useAppShell.getState().aiDraftOpen ||

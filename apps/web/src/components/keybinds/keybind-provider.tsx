@@ -42,7 +42,7 @@ export function KeybindProvider() {
     { enableOnFormTags: true },
   );
 
-  useHotkeys("shift+/", () => setCheatsheetOpen(true));
+  useHotkeys("?", () => setCheatsheetOpen(true), { useKey: true });
 
   useHotkeys("g>h", () => router.push("/app"));
 
