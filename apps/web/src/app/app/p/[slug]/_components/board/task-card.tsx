@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { formatDate, formatRelative } from "@kanbi/shared";
 import { motion } from "motion/react";
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -48,6 +48,9 @@ const SORTABLE_TRANSITION = {
   duration: 150,
   easing: "cubic-bezier(0.23, 1, 0.32, 1)",
 };
+
+/** ids new since last board commit; board-view clears after each commit */
+export const freshTaskIds = new Set<string>();
 
 export const SortableTaskCard = memo(function SortableTaskCard({
   boardId,
@@ -100,8 +103,13 @@ export const SortableTaskCard = memo(function SortableTaskCard({
 
   const onOpen = useCallback(() => onOpenTask(task.id), [onOpenTask, task.id]);
 
+  const [isNew] = useState(() => freshTaskIds.has(task.id));
+
   return (
-    <div className="relative flex flex-col gap-2">
+    <div
+      className="relative flex flex-col gap-2"
+      data-card-new={isNew || undefined}
+    >
       {showDropIndicatorBefore ? (
         <DropIndicator className="inset-x-0 -top-1" />
       ) : null}

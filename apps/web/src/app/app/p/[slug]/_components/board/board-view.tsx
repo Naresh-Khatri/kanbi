@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AnimatePresence } from "motion/react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useAppShell } from "@/components/keybinds/shell-store";
 import { Badge } from "@/components/ui/badge";
@@ -83,7 +84,7 @@ import {
   type QuickEditTarget,
 } from "./quick-edit";
 import { SortableColumn } from "./sortable-column";
-import { TaskCardPreview } from "./task-card";
+import { freshTaskIds, TaskCardPreview } from "./task-card";
 import { HiddenColumns } from "./hidden-columns";
 import { MilestoneMenu, type MilestoneOption } from "./milestone-menu";
 import { MoveToMilestoneDialog } from "@/components/milestone/move-to-milestone-dialog";
@@ -153,6 +154,24 @@ function patchTaskLabels(
     }
   }
   return kept;
+}
+
+// render-phase on purpose: cards read freshTaskIds on their first render
+function useMarkFreshTasks(tasks: { id: string }[]) {
+  const seen = useRef<Set<string> | null>(null);
+  if (seen.current === null) {
+    seen.current = new Set(tasks.map((t) => t.id));
+  } else {
+    for (const t of tasks) {
+      if (seen.current.has(t.id)) continue;
+      seen.current.add(t.id);
+      freshTaskIds.add(t.id);
+    }
+  }
+  // after commit: cards in hidden/filtered columns mustn't animate when shown later
+  useEffect(() => {
+    freshTaskIds.clear();
+  });
 }
 
 export function BoardView({
@@ -243,6 +262,7 @@ export function BoardView({
   }, [closingMilestoneId, milestones, tasks, categoryByColumn]);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  useMarkFreshTasks(tasks);
   const openTaskRef = useRef((_taskId: string) => {});
   openTaskRef.current = (taskId: string) => {
     const t = tasks.find((x) => x.id === taskId);
@@ -1590,22 +1610,25 @@ export function BoardView({
             ) : null}
           </DragOverlay>
         </DndContext>
-        {canWrite && selectedTaskIds.size > 0 ? (
-          <BulkTaskActions
-            columns={sortedColumns}
-            count={selectedTaskIds.size}
-            onArchive={archiveSelectedTasks}
-            onClear={clearTaskSelection}
-            onMove={moveSelectedTasks}
-            onPriorityChange={setSelectedPriority}
-            onQuickEdit={(field) =>
-              setQuickEdit({ field, taskIds: selectedTaskIdsInVisualOrder() })
-            }
-            onMilestone={
-              openMilestones.length > 0 ? openMilestoneMove : undefined
-            }
-          />
-        ) : null}
+        <AnimatePresence>
+          {canWrite && selectedTaskIds.size > 0 ? (
+            <BulkTaskActions
+              key="bulk-actions"
+              columns={sortedColumns}
+              count={selectedTaskIds.size}
+              onArchive={archiveSelectedTasks}
+              onClear={clearTaskSelection}
+              onMove={moveSelectedTasks}
+              onPriorityChange={setSelectedPriority}
+              onQuickEdit={(field) =>
+                setQuickEdit({ field, taskIds: selectedTaskIdsInVisualOrder() })
+              }
+              onMilestone={
+                openMilestones.length > 0 ? openMilestoneMove : undefined
+              }
+            />
+          ) : null}
+        </AnimatePresence>
         <TaskSheetHost
           boardId={boardId}
           canWrite={canWrite}

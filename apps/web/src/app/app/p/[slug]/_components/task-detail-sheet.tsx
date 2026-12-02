@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { IconSwap } from "@/components/icon-swap";
 import {
   isRichTextEmpty,
   RichTextContent,
@@ -174,7 +175,11 @@ export function TaskDetailSheet({
 }) {
   return (
     <Drawer onOpenChange={onOpenChange} open={open} position="right">
-      <DrawerPopup className="max-w-2xl">
+      {/* opened tens of times/day -> shorter than default 450ms, no backdrop blur */}
+      <DrawerPopup
+        backdropClassName="backdrop-blur-none duration-250 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*200ms)]"
+        className="max-w-2xl duration-250 data-ending-style:duration-[calc(var(--drawer-swipe-strength)*200ms)]"
+      >
         {task ? (
           <TaskDetail
             boardId={boardId}
@@ -879,7 +884,7 @@ function CopyIdButton({ identifier }: { identifier: string }) {
         {copied ? (
           <CheckIcon
             aria-hidden="true"
-            className="text-success-foreground size-3"
+            className="text-success-foreground size-3 transition-[opacity,scale] duration-150 ease-out starting:scale-80 starting:opacity-0"
           />
         ) : null}
       </TooltipTrigger>
@@ -953,11 +958,13 @@ function CopyLinkButton({
           />
         }
       >
-        {copied ? (
-          <CheckIcon aria-hidden="true" className="text-success-foreground" />
-        ) : (
-          <Link2Icon aria-hidden="true" />
-        )}
+        <IconSwap
+          active={copied}
+          from={<Link2Icon aria-hidden="true" />}
+          to={
+            <CheckIcon aria-hidden="true" className="text-success-foreground" />
+          }
+        />
       </TooltipTrigger>
       <TooltipPopup>{copied ? "Copied" : "Copy link"}</TooltipPopup>
     </Tooltip>

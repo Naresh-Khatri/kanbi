@@ -142,7 +142,7 @@ export function PublicPlayer({
                 onClick={play}
                 type="button"
               >
-                <span className="flex size-20 items-center justify-center rounded-full bg-white/95 text-black shadow-2xl transition-transform group-hover:scale-105 group-active:scale-95 sm:size-24">
+                <span className="flex size-20 items-center justify-center rounded-full bg-white/95 text-black shadow-2xl transition-transform duration-150 ease-out group-hover:scale-105 group-active:scale-[0.97] motion-reduce:transition-none sm:size-24">
                   <PlayIcon className="ml-1 size-9 fill-current sm:size-10" />
                 </span>
                 {duration && (

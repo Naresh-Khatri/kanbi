@@ -69,7 +69,7 @@ export function MediaCard({
           // eslint-disable-next-line @next/next/no-img-element -- presigned r2 url
           <img
             alt=""
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            className="size-full object-cover transition-transform duration-200 ease-out motion-safe:group-hover:scale-[1.02]"
             src={item.posterUrl}
           />
         ) : (

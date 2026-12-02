@@ -213,7 +213,7 @@ export function NotificationBell() {
         >
           <BellIcon aria-hidden="true" />
           {unreadCount > 0 ? (
-            <span className="bg-info ring-background absolute top-1.5 right-1.5 size-2 rounded-full ring-2" />
+            <span className="bg-info ring-background absolute top-1.5 right-1.5 size-2 rounded-full ring-2 transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-opacity starting:scale-50 starting:opacity-0" />
           ) : null}
         </TooltipTrigger>
         <TooltipPopup>Inbox</TooltipPopup>

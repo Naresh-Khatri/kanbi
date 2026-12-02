@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { IconSwap } from "@/components/icon-swap";
 import { Button } from "@/components/ui/button";
 import {
   PreviewCard,
@@ -109,11 +110,11 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       type="button"
       variant="ghost"
     >
-      {copied ? (
-        <CheckIcon aria-hidden="true" />
-      ) : (
-        <CopyIcon aria-hidden="true" />
-      )}
+      <IconSwap
+        active={copied}
+        from={<CopyIcon aria-hidden="true" />}
+        to={<CheckIcon aria-hidden="true" />}
+      />
       {copied ? "Copied" : label}
     </Button>
   );

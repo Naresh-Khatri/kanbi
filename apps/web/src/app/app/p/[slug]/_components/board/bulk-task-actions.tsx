@@ -9,7 +9,7 @@ import {
   UserIcon,
   XIcon,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
@@ -45,11 +45,20 @@ export function BulkTaskActions({
   /** undefined = board has no open milestones */
   onMilestone?: () => void;
 }) {
+  const reduce = useReducedMotion();
+  // transform strings = compositor; -translate-x-1/2 uses `translate`, no clash
+  const hidden = reduce
+    ? { opacity: 0 }
+    : { opacity: 0, transform: "translateY(8px) scale(0.98)" };
   return (
     <motion.div
-      animate={{ opacity: 1, y: 0 }}
+      animate={{ opacity: 1, transform: "translateY(0px) scale(1)" }}
       className="absolute bottom-4 left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2"
-      initial={{ opacity: 0, y: 8 }}
+      exit={{
+        ...hidden,
+        transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] },
+      }}
+      initial={hidden}
       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
     >
       <Toolbar

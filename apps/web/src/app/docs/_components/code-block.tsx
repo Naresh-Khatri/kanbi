@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { IconSwap } from "@/components/icon-swap";
 import { Button } from "@/components/ui/button";
 import { Frame, FrameHeader, FramePanel, FrameTitle } from "@/components/ui/frame";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,11 +45,16 @@ export function CodeBlock({
               />
             }
           >
-            {copied ? (
-              <CheckIcon aria-hidden="true" className="text-success-foreground" />
-            ) : (
-              <CopyIcon aria-hidden="true" />
-            )}
+            <IconSwap
+              active={copied}
+              from={<CopyIcon aria-hidden="true" />}
+              to={
+                <CheckIcon
+                  aria-hidden="true"
+                  className="text-success-foreground"
+                />
+              }
+            />
           </TooltipTrigger>
           <TooltipPopup>{copied ? "Copied" : "Copy"}</TooltipPopup>
         </Tooltip>

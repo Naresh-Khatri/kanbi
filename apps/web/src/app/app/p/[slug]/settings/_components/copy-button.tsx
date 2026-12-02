@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { IconSwap } from "@/components/icon-swap";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { toastManager } from "@/components/ui/toast";
@@ -42,11 +43,11 @@ export function CopyButton({
           />
         }
       >
-        {copied ? (
-          <CheckIcon aria-hidden="true" />
-        ) : (
-          <CopyIcon aria-hidden="true" />
-        )}
+        <IconSwap
+          active={copied}
+          from={<CopyIcon aria-hidden="true" />}
+          to={<CheckIcon aria-hidden="true" />}
+        />
       </TooltipTrigger>
       <TooltipPopup>{copied ? "Copied" : label}</TooltipPopup>
     </Tooltip>
