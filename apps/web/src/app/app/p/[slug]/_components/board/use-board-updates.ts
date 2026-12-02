@@ -15,6 +15,24 @@ export function useBoardUpdates(boardId: string) {
   );
 }
 
+/** taskId -> epoch ms of its latest real activity */
+export function useLastActivity(boardId: string): ReadonlyMap<string, number> {
+  const { data } = api.board.lastActivity.useQuery({ boardId });
+  return useMemo(
+    () => new Map((data ?? []).map((r) => [r.taskId, r.at.getTime()] as const)),
+    [data],
+  );
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const IDLE_AFTER_DAYS = 7;
+
+/** whole days without activity, or undefined while still fresh */
+export function idleDays(lastAt: number, now: number): number | undefined {
+  const days = Math.floor((now - lastAt) / DAY_MS);
+  return days >= IDLE_AFTER_DAYS ? days : undefined;
+}
+
 /** No taskId = whole board. Clears the cache first so badges drop instantly. */
 export function useMarkSeen(boardId: string) {
   const utils = api.useUtils();

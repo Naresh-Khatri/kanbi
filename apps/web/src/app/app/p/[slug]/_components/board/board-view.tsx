@@ -88,7 +88,11 @@ import {
 } from "./task-sheet-store";
 import { useBoardRealtime } from "./use-board-realtime";
 import { useTicketItems } from "./use-ticket-items";
-import { useBoardUpdates, useMarkSeen } from "./use-board-updates";
+import {
+  useBoardUpdates,
+  useLastActivity,
+  useMarkSeen,
+} from "./use-board-updates";
 import { useBoardViewPreferences } from "./use-board-view-preferences";
 import { getTaskViewMode, setTaskViewMode } from "../task-view-mode";
 
@@ -286,6 +290,7 @@ export function BoardView({
   );
 
   const updates = useBoardUpdates(boardId);
+  const lastActivity = useLastActivity(boardId);
   const markSeen = useMarkSeen(boardId);
   // seen while the updates filter is on -> keep showing until it's cleared
   const [keptIds, setKeptIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -586,7 +591,11 @@ export function BoardView({
         visible++;
       }
     }
-    const nameOf = (id: string) => membersById.get(id)?.name;
+    const lookups = {
+      assigneeName: (id: string) => membersById.get(id)?.name,
+      lastActivity: (t: { id: string; createdAt: Date }) =>
+        lastActivity.get(t.id) ?? t.createdAt.getTime(),
+    };
     for (const c of columns) {
       const list = map.get(c.id);
       if (!list) continue;
@@ -594,7 +603,7 @@ export function BoardView({
         mode: "manual" as const,
         dir: "asc" as const,
       };
-      list.sort(compareTasks(sort.mode, sort.dir, nameOf));
+      list.sort(compareTasks(sort.mode, sort.dir, lookups));
     }
     return { tasksByColumn: map, visibleCount: visible, totalCount: total };
   }, [
@@ -603,6 +612,7 @@ export function BoardView({
     filters,
     filtersActive,
     labelsByTask,
+    lastActivity,
     membersById,
     milestoneFilter,
     preferences.sorts,
@@ -1427,6 +1437,7 @@ export function BoardView({
                     sortMode={sort.mode}
                     tasks={tasksByColumn.get(col.id) ?? []}
                     updates={updates}
+                    lastActivity={lastActivity}
                     deletionTaskCount={taskCountsByColumn.get(col.id)?.all ?? 0}
                     totalTaskCount={taskCountsByColumn.get(col.id)?.active ?? 0}
                     columns={sortedColumns}

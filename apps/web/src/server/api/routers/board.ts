@@ -25,6 +25,7 @@ const columnSortSchema = z.object({
     "assignee",
     "dueAt",
     "createdAt",
+    "lastActivity",
   ]),
   dir: z.enum(["asc", "desc"]),
 });
@@ -125,6 +126,24 @@ export const boardRouter = createTRPCRouter({
         });
       return values;
     }),
+
+  /** Latest real activity per task; same-column reorders don't count. */
+  lastActivity: boardProcedure.query(({ ctx, input }) =>
+    ctx.db
+      .select({
+        taskId: sql<string>`${activity.taskId}`,
+        at: sql<Date>`max(${activity.createdAt})`.mapWith(activity.createdAt),
+      })
+      .from(activity)
+      .where(
+        and(
+          eq(activity.boardId, input.boardId),
+          isNotNull(activity.taskId),
+          sql`not (${activity.verb} = 'task.moved' and ${activity.payload}->>'fromColumnId' is not distinct from ${activity.payload}->>'toColumnId')`,
+        ),
+      )
+      .groupBy(activity.taskId),
+  ),
 
   /** Tasks changed by someone else (or the user's agents) since the user last looked. */
   updates: boardProcedure.query(async ({ ctx, input }) => {

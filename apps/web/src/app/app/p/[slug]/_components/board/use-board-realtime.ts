@@ -38,6 +38,7 @@ export function useBoardRealtime(boardId: string) {
         if (evt.scope === "activity") {
           utils.activity.list.invalidate();
           utils.board.updates.invalidate({ boardId });
+          utils.board.lastActivity.invalidate({ boardId });
           return;
         }
         if (evt.scope === "milestone") {

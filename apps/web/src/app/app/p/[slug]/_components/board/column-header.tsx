@@ -89,6 +89,7 @@ const SORT_LABELS: Record<Exclude<ColumnSortMode, "manual">, string> = {
   assignee: "Assignee",
   dueAt: "Due date",
   createdAt: "Added date",
+  lastActivity: "Last activity",
 };
 
 const SORT_MODES = Object.keys(SORT_LABELS) as Array<

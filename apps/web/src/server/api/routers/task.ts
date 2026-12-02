@@ -471,6 +471,7 @@ export const taskRouter = createTRPCRouter({
         taskId: input.taskId,
         verb: "task.moved",
         payload: {
+          fromColumnId: prev?.columnId,
           toColumnId: input.toColumnId,
           toColumnCategory: col[0]?.category,
         },
@@ -574,6 +575,7 @@ export const taskRouter = createTRPCRouter({
           taskId: row.id,
           verb: "task.moved",
           payload: {
+            fromColumnId: row.columnId,
             toColumnId: input.toColumnId,
             toColumnCategory: target.category,
           },

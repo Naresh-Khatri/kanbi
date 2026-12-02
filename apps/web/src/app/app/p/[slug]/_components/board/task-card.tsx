@@ -6,6 +6,7 @@ import {
   ArchiveIcon,
   FlagIcon,
   GitBranchIcon,
+  HourglassIcon,
   Link2Icon,
   MoreHorizontalIcon,
   SunIcon,
@@ -36,6 +37,7 @@ import { useUndoableBoardDelete } from "../use-undoable-board-delete";
 import type { LabelInfo, MemberInfo, TaskRow } from "./board-types";
 import { type TaskUpdate, updateLabel } from "./use-board-updates";
 import { CONTEXT_MENU_PARTS, MENU_PARTS, type MenuParts } from "./menu-parts";
+import { Tip } from "./tip";
 
 const REVEAL =
   "opacity-0 in-[[data-slot=task-card]:hover]:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100";
@@ -61,12 +63,14 @@ export const SortableTaskCard = memo(function SortableTaskCard({
   onToggleSelection,
   completed,
   update,
+  idleDays,
 }: {
   boardId: string;
   task: TaskRow;
   columnId: string;
   completed?: boolean;
   update?: TaskUpdate;
+  idleDays?: number;
   canWrite: boolean;
   onOpenTask: (taskId: string) => void;
   assignee: MemberInfo | null;
@@ -113,6 +117,7 @@ export const SortableTaskCard = memo(function SortableTaskCard({
           canWrite={canWrite}
           completed={completed}
           focused={focused}
+          idleDays={idleDays}
           labels={labels}
           milestone={milestone}
           onOpen={onOpen}
@@ -181,12 +186,14 @@ function CardBody({
   labels,
   milestone = null,
   projectKey,
+  idleDays,
 }: {
   task: TaskRow;
   assignee: MemberInfo | null;
   labels: LabelInfo[];
   milestone?: string | null;
   projectKey: string;
+  idleDays?: number;
 }) {
   const visibleLabels = labels.slice(0, MAX_VISIBLE_LABELS);
   const overflowCount = labels.length - visibleLabels.length;
@@ -223,6 +230,14 @@ function CardBody({
           {task.estimatePomodoros}
         </span>
       ) : null}
+      {idleDays != null ? (
+        <Tip label={`No activity for ${idleDays} days`}>
+          <span className="text-warning-foreground inline-flex items-center gap-1">
+            <HourglassIcon aria-hidden="true" className="size-3" />
+            Idle {formatIdle(idleDays)}
+          </span>
+        </Tip>
+      ) : null}
       {assignee ? (
         <UserAvatar
           className="ms-auto"
@@ -233,6 +248,10 @@ function CardBody({
       ) : null}
     </div>
   );
+}
+
+function formatIdle(days: number): string {
+  return days < 28 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
 type TaskActions = {
@@ -296,6 +315,7 @@ export const TaskCard = memo(function TaskCard({
   canWrite,
   completed = false,
   update,
+  idleDays,
 }: {
   boardId: string;
   task: TaskRow;
@@ -311,6 +331,8 @@ export const TaskCard = memo(function TaskCard({
   completed?: boolean;
   /** unseen activity; done cards stay bright until the reporter looks */
   update?: TaskUpdate;
+  /** set once an in-flight task has gone quiet */
+  idleDays?: number;
 }) {
   const remove = useUndoableBoardDelete(boardId);
   const archiveTask = useArchiveTask(boardId);
@@ -432,6 +454,7 @@ export const TaskCard = memo(function TaskCard({
         </Menu>
         <CardBody
           assignee={assignee}
+          idleDays={idleDays}
           labels={labels}
           milestone={milestone}
           projectKey={projectKey}

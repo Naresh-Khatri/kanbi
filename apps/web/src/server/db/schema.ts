@@ -420,7 +420,8 @@ export const boardViewPreference = createTable(
               | "priority"
               | "assignee"
               | "dueAt"
-              | "createdAt";
+              | "createdAt"
+              | "lastActivity";
             dir: "asc" | "desc";
           }
         >

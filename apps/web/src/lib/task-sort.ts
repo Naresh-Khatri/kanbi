@@ -4,7 +4,8 @@ export type ColumnSortMode =
   | "priority"
   | "assignee"
   | "dueAt"
-  | "createdAt";
+  | "createdAt"
+  | "lastActivity";
 
 export type ColumnSortDir = "asc" | "desc";
 
@@ -26,12 +27,16 @@ type SortableTask = {
   createdAt: Date;
 };
 
-type AssigneeNameLookup = (id: string) => string | undefined;
+type SortLookups = {
+  assigneeName: (id: string) => string | undefined;
+  /** epoch ms of the task's latest activity */
+  lastActivity: (task: SortableTask) => number;
+};
 
 export function compareTasks(
   mode: ColumnSortMode,
   dir: ColumnSortDir,
-  assigneeName: AssigneeNameLookup,
+  { assigneeName, lastActivity }: SortLookups,
 ): (a: SortableTask, b: SortableTask) => number {
   if (mode === "manual") {
     return (a, b) => a.position - b.position;
@@ -75,6 +80,11 @@ export function compareTasks(
     case "createdAt":
       return (a, b) => {
         const diff = a.createdAt.getTime() - b.createdAt.getTime();
+        return diff !== 0 ? diff * sign : tiebreak(a, b);
+      };
+    case "lastActivity":
+      return (a, b) => {
+        const diff = lastActivity(a) - lastActivity(b);
         return diff !== 0 ? diff * sign : tiebreak(a, b);
       };
     default:

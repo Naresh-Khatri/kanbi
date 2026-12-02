@@ -27,7 +27,7 @@ import type {
 } from "./board-types";
 import { ColumnHeader } from "./column-header";
 import { DropIndicator, SortableTaskCard } from "./task-card";
-import type { TaskUpdate } from "./use-board-updates";
+import { idleDays, type TaskUpdate } from "./use-board-updates";
 import type { ColumnSortDir, ColumnSortMode } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +67,7 @@ export const SortableColumn = memo(function SortableColumn({
   selectedTaskIds,
   onToggleTaskSelection,
   updates,
+  lastActivity,
 }: {
   boardId: string;
   column: ColumnRow;
@@ -98,7 +99,12 @@ export const SortableColumn = memo(function SortableColumn({
   selectedTaskIds: Set<string>;
   onToggleTaskSelection: (taskId: string, extend: boolean) => void;
   updates: ReadonlyMap<string, TaskUpdate>;
+  lastActivity: ReadonlyMap<string, number>;
 }) {
+  // stale work only matters while it's in flight
+  const tracksIdle =
+    column.category === "started" || column.category === "review";
+  const now = Date.now();
   const sortable = useSortable({
     id: column.id,
     data: { kind: "column" },
@@ -209,6 +215,14 @@ export const SortableColumn = memo(function SortableColumn({
           >
             {tasks.map((t) => (
               <SortableTaskCard
+                idleDays={
+                  tracksIdle
+                    ? idleDays(
+                        lastActivity.get(t.id) ?? t.createdAt.getTime(),
+                        now,
+                      )
+                    : undefined
+                }
                 assignee={
                   t.assigneeId ? (membersById.get(t.assigneeId) ?? null) : null
                 }
