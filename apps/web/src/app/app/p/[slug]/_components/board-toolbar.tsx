@@ -35,6 +35,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { UserAvatar } from "@/components/user-avatar";
+import { type TaskSearchQuery, taskMatchesSearch } from "@/lib/task-search";
 import { cn } from "@/lib/utils";
 import { Tip } from "./board/tip";
 import {
@@ -81,8 +82,7 @@ export function hasActiveFilters(f: BoardFilters): boolean {
 
 type FilterTask = {
   id: string;
-  title: string;
-  description: string | null;
+  number: number;
   priority: string;
   assigneeId: string | null;
   dueAt: Date | null;
@@ -93,13 +93,11 @@ export function taskMatchesFilters(
   taskLabelIds: Set<string>,
   filters: BoardFilters,
   updatedIds?: ReadonlySet<string>,
+  search?: { query: TaskSearchQuery; haystack: string },
 ): boolean {
   if (filters.updated && !updatedIds?.has(task.id)) return false;
-  const q = filters.query.trim().toLowerCase();
-  if (q) {
-    const title = task.title.toLowerCase();
-    const desc = (task.description ?? "").toLowerCase();
-    if (!title.includes(q) && !desc.includes(q)) return false;
+  if (search && !taskMatchesSearch(task, search.haystack, search.query)) {
+    return false;
   }
   if (filters.priorities.length > 0) {
     if (!filters.priorities.includes(task.priority as Priority)) return false;
@@ -226,7 +224,7 @@ export const BoardToolbar = forwardRef<
             if (filters.query) onChange({ ...filters, query: "" });
             else e.currentTarget.blur();
           }}
-          placeholder="Search tasks…"
+          placeholder="Search tasks or IDs…"
           ref={searchRef}
           size="sm"
           type="search"

@@ -51,6 +51,7 @@ import {
 } from "@/lib/milestone";
 import { POSITION_STEP, positionBetween } from "@/lib/position";
 import { matchTaskParam, taskPageHref } from "@/lib/task-link";
+import { buildTaskHaystack, parseTaskSearch } from "@/lib/task-search";
 import { compareTasks } from "@/lib/task-sort";
 import { api } from "@/trpc/react";
 import { AddColumn } from "./add-column";
@@ -515,6 +516,28 @@ export function BoardView({
   );
 
   const filtersActive = hasActiveFilters(filters);
+  const searchQuery = useMemo(
+    () => parseTaskSearch(filters.query, projectKey),
+    [filters.query, projectKey],
+  );
+  const searchingText = searchQuery !== null && !searchQuery.idOnly;
+  // only built while searching text; rebuilt on any task/label/member change
+  const searchHaystacks = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!searchingText) return map;
+    for (const t of tasks) {
+      if (t.archivedAt) continue;
+      const assignee = t.assigneeId
+        ? membersById.get(t.assigneeId)?.name
+        : null;
+      const labelNames = (cardLabelsByTask.get(t.id) ?? []).map((l) => l.name);
+      map.set(
+        t.id,
+        buildTaskHaystack(t, projectKey, [assignee, ...labelNames]),
+      );
+    }
+    return map;
+  }, [searchingText, tasks, membersById, cardLabelsByTask, projectKey]);
   const updatedIds = useMemo(
     () => new Set([...updates.keys(), ...keptIds]),
     [updates, keptIds],
@@ -550,6 +573,9 @@ export function BoardView({
           labelsByTask.get(t.id) ?? empty,
           filters,
           updatedIds,
+          searchQuery
+            ? { query: searchQuery, haystack: searchHaystacks.get(t.id) ?? "" }
+            : undefined,
         )
       ) {
         continue;
@@ -580,6 +606,8 @@ export function BoardView({
     membersById,
     milestoneFilter,
     preferences.sorts,
+    searchHaystacks,
+    searchQuery,
     updatedIds,
   ]);
 
