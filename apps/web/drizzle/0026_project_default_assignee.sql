@@ -1,0 +1,2 @@
+ALTER TABLE "kanbi_project" ADD COLUMN "default_assignee_id" text;--> statement-breakpoint
+ALTER TABLE "kanbi_project" ADD CONSTRAINT "kanbi_project_default_assignee_id_user_id_fk" FOREIGN KEY ("default_assignee_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;

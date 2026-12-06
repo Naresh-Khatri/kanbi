@@ -11,6 +11,7 @@ import {
   boardViewPreference,
   label,
   milestone,
+  project,
   task,
   taskLabel,
   taskSeen,
@@ -51,8 +52,15 @@ const DEFAULT_VIEW_PREFERENCES: z.infer<typeof viewPreferencesSchema> = {
 
 export const boardRouter = createTRPCRouter({
   get: boardProcedure.query(async ({ ctx, input }) => {
-    const [columns, tasks, labels, taskLabels, viewPreferences, milestones] =
-      await Promise.all([
+    const [
+      columns,
+      tasks,
+      labels,
+      taskLabels,
+      viewPreferences,
+      milestones,
+      projectRows,
+    ] = await Promise.all([
         ctx.db
           .select()
           .from(boardColumn)
@@ -90,6 +98,11 @@ export const boardRouter = createTRPCRouter({
           .from(milestone)
           .where(eq(milestone.boardId, input.boardId))
           .orderBy(asc(milestone.position)),
+        ctx.db
+          .select({ defaultAssigneeId: project.defaultAssigneeId })
+          .from(project)
+          .where(eq(project.id, ctx.access.projectId))
+          .limit(1),
       ]);
 
     return {
@@ -99,6 +112,7 @@ export const boardRouter = createTRPCRouter({
       taskLabels,
       milestones,
       viewPreferences: viewPreferences[0] ?? DEFAULT_VIEW_PREFERENCES,
+      defaultAssigneeId: projectRows[0]?.defaultAssigneeId ?? null,
       access: ctx.access,
     };
   }),

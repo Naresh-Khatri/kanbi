@@ -307,7 +307,13 @@ export function registerTools(server: McpServer, auth: McpAuthorization) {
                   .describe("Markdown (GFM). Raw HTML is shown as text."),
                 priority: priorityEnum.optional(),
                 labelIds: z.array(z.string()).optional(),
-                assigneeId: z.string().nullable().optional(),
+                assigneeId: z
+                  .string()
+                  .nullable()
+                  .optional()
+                  .describe(
+                    "Omit to use the project's defaultAssigneeId; null leaves it unassigned.",
+                  ),
                 dueAt: z.string().date().nullable().optional(),
                 checklist: z
                   .array(z.string().min(1).max(280))
@@ -385,7 +391,7 @@ export function registerTools(server: McpServer, auth: McpAuthorization) {
                           ),
                     priority: taskInput.priority,
                     labelIds: taskInput.labelIds,
-                    assigneeId: taskInput.assigneeId ?? undefined,
+                    assigneeId: taskInput.assigneeId,
                     dueAt: taskInput.dueAt
                       ? new Date(taskInput.dueAt)
                       : undefined,

@@ -43,6 +43,7 @@ import {
 import { createNotifications } from "@/server/notifications/create";
 import { resolveMentions } from "@/server/notifications/mentions";
 import { bus } from "@/server/realtime/bus";
+import { assertProjectAssignees } from "@/server/tasks/assignees";
 import { missingReferenceIds } from "@/server/tasks/validation";
 
 const priorityEnum = z.enum(taskPriority.enumValues);
@@ -106,7 +107,12 @@ async function reserveTaskNumbers(
   db: typeof Database,
   boardId: string,
   count: number,
-): Promise<{ key: string; slug: string; numbers: number[] }> {
+): Promise<{
+  key: string;
+  slug: string;
+  defaultAssigneeId: string | null;
+  numbers: number[];
+}> {
   const [row] = await db
     .update(project)
     .set({ taskCounter: sql`${project.taskCounter} + ${count}` })
@@ -115,6 +121,7 @@ async function reserveTaskNumbers(
     .returning({
       key: project.key,
       slug: project.slug,
+      defaultAssigneeId: project.defaultAssigneeId,
       counter: project.taskCounter,
     });
   if (!row) throw new TRPCError({ code: "NOT_FOUND" });
@@ -122,44 +129,9 @@ async function reserveTaskNumbers(
   return {
     key: row.key,
     slug: row.slug,
+    defaultAssigneeId: row.defaultAssigneeId,
     numbers: Array.from({ length: count }, (_, i) => start + i),
   };
-}
-
-async function assertProjectAssignees(
-  db: typeof Database,
-  projectId: string,
-  assigneeIds: readonly string[],
-) {
-  const requestedIds = Array.from(new Set(assigneeIds));
-  if (requestedIds.length === 0) return;
-
-  const [ownerRows, memberRows] = await Promise.all([
-    db
-      .select({ id: project.ownerId })
-      .from(project)
-      .where(eq(project.id, projectId))
-      .limit(1),
-    db
-      .select({ id: projectMember.userId })
-      .from(projectMember)
-      .where(
-        and(
-          eq(projectMember.projectId, projectId),
-          inArray(projectMember.userId, requestedIds),
-        ),
-      ),
-  ]);
-  const missing = missingReferenceIds(requestedIds, [
-    ...ownerRows,
-    ...memberRows,
-  ]);
-  if (missing.length > 0) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "One or more assignees do not belong to this project.",
-    });
-  }
 }
 
 export const taskRouter = createTRPCRouter({
@@ -203,7 +175,11 @@ export const taskRouter = createTRPCRouter({
         .where(eq(task.columnId, input.columnId))
         .orderBy(asc(task.position));
 
-      const { numbers } = await reserveTaskNumbers(ctx.db, input.boardId, 1);
+      const { numbers, defaultAssigneeId } = await reserveTaskNumbers(
+        ctx.db,
+        input.boardId,
+        1,
+      );
 
       const [row] = await ctx.db
         .insert(task)
@@ -216,7 +192,10 @@ export const taskRouter = createTRPCRouter({
           priority: input.priority ?? "none",
           position: positionAtEnd(existing),
           reporterId: ctx.session.user.id,
-          assigneeId: input.assigneeId ?? null,
+          assigneeId:
+            input.assigneeId === undefined
+              ? defaultAssigneeId
+              : input.assigneeId,
           dueAt: input.dueAt ?? null,
           estimatePomodoros: input.estimatePomodoros ?? null,
           sourceText: input.sourceText ?? null,
@@ -1149,7 +1128,7 @@ export const taskRouter = createTRPCRouter({
         ),
       );
 
-      const { key, slug, numbers } = await reserveTaskNumbers(
+      const { key, slug, numbers, defaultAssigneeId } = await reserveTaskNumbers(
         ctx.db,
         input.boardId,
         input.tasks.length,
@@ -1167,7 +1146,8 @@ export const taskRouter = createTRPCRouter({
           priority: t.priority ?? ("none" as const),
           position: pos,
           reporterId: ctx.session.user.id,
-          assigneeId: t.assigneeId ?? null,
+          assigneeId:
+            t.assigneeId === undefined ? defaultAssigneeId : t.assigneeId,
           dueAt: t.dueAt ?? null,
           estimatePomodoros: t.estimatePomodoros ?? null,
           sourceText: t.sourceText ?? null,

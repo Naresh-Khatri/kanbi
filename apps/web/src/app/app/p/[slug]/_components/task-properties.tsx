@@ -191,6 +191,7 @@ export function AssigneePicker({
   size = "chip",
   disabled,
   selfId,
+  defaultId,
 }: {
   value: string | null;
   members: Members;
@@ -199,6 +200,8 @@ export function AssigneePicker({
   disabled?: boolean;
   // "Assign to me" option, and trigger reads "You" when self is assignee
   selfId?: string | null;
+  // project default -> tagged so a preselected assignee isn't a mystery
+  defaultId?: string | null;
 }) {
   const current = members.find((m) => m.userId === value);
   const options = useMemo<AssigneeOption[]>(() => {
@@ -269,6 +272,11 @@ export function AssigneePicker({
                   <UserAvatar image={o.image} name={o.label} size={18} />
                 )}
                 <span className="truncate">{o.label}</span>
+                {defaultId && o.key !== "self" && o.id === defaultId ? (
+                  <span className="text-muted-foreground ms-auto text-xs">
+                    Default
+                  </span>
+                ) : null}
               </span>
             </ComboboxItem>
           )}

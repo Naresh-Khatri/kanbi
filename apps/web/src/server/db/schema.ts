@@ -285,6 +285,10 @@ export const project = createTable(
     color: text("color"),
     // agent attribution is always stored; this only decides if teammates see it
     discloseAgents: boolean("disclose_agents").notNull().default(false),
+    // applied when a create omits assigneeId; explicit null still = unassigned
+    defaultAssigneeId: text("default_assignee_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
     status: projectStatus("status").notNull().default("active"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

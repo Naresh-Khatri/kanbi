@@ -57,6 +57,10 @@ import {
 import { sendProjectInviteEmail } from "@/server/mail";
 import { createNotifications } from "@/server/notifications/create";
 import { bus } from "@/server/realtime/bus";
+import {
+  assertProjectAssignees,
+  clearDefaultAssignee,
+} from "@/server/tasks/assignees";
 
 const INVITE_LINK_MAX_USES = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -258,6 +262,7 @@ export const projectRouter = createTRPCRouter({
           icon: project.icon,
           status: project.status,
           discloseAgents: project.discloseAgents,
+          defaultAssigneeId: project.defaultAssigneeId,
           ownerId: project.ownerId,
           boardId: board.id,
           role: sql<ProjectRole | null>`case when ${project.ownerId} = ${userId} then 'owner'::kanbi_project_role else ${projectMember.role} end`,
@@ -441,10 +446,16 @@ export const projectRouter = createTRPCRouter({
         icon: z.string().nullable().optional(),
         key: z.string().min(2).max(10).optional(),
         discloseAgents: z.boolean().optional(),
+        defaultAssigneeId: z.string().min(1).nullable().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       if (!ctx.access.canWrite) throw new TRPCError({ code: "FORBIDDEN" });
+      if (input.defaultAssigneeId) {
+        await assertProjectAssignees(ctx.db, input.projectId, [
+          input.defaultAssigneeId,
+        ]);
+      }
       const { projectId, key, ...rest } = input;
       if (rest.discloseAgents !== undefined && !ctx.access.canAdmin) {
         throw new TRPCError({
@@ -576,6 +587,7 @@ export const projectRouter = createTRPCRouter({
           eq(projectMember.userId, ctx.session.user.id),
         ),
       );
+    await clearDefaultAssignee(ctx.db, input.projectId, ctx.session.user.id);
   }),
 
   invite: projectProcedure
@@ -1033,6 +1045,7 @@ export const projectRouter = createTRPCRouter({
             eq(projectMember.userId, input.userId),
           ),
         );
+      await clearDefaultAssignee(ctx.db, input.projectId, input.userId);
     }),
 
   /** The current member's own notification preferences for this project. */

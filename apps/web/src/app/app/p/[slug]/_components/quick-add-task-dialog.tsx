@@ -127,13 +127,20 @@ export function QuickAddTaskDialog({
     [columns],
   );
   const defaultColumnId = initialColumnId ?? sortedColumns[0]?.id ?? null;
+  const defaultAssigneeId =
+    api.board.get.useQuery(
+      { boardId },
+      { select: (b) => b.defaultAssigneeId },
+    ).data ?? null;
 
   const [columnId, setColumnId] = useState<string | null>(defaultColumnId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<Priority>("none");
   const [dueAt, setDueAt] = useState<string>("");
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | null>(
+    defaultAssigneeId,
+  );
   const [selectedLabelIds, setSelectedLabelIds] = useState<Set<string>>(
     new Set(),
   );
@@ -157,6 +164,11 @@ export function QuickAddTaskDialog({
     if (open) setColumnId(defaultColumnId);
   }, [open, defaultColumnId]);
 
+  // closed form is always reset -> safe to follow settings changes
+  useEffect(() => {
+    if (!open) setAssigneeId(defaultAssigneeId);
+  }, [open, defaultAssigneeId]);
+
   // unmount only: a [staged] cleanup would revoke urls still on screen
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
@@ -172,7 +184,7 @@ export function QuickAddTaskDialog({
     setDescription("");
     setPriority("none");
     setDueAt("");
-    setAssigneeId(null);
+    setAssigneeId(defaultAssigneeId);
     setSelectedLabelIds(new Set());
     setColumnId(defaultColumnId);
     titleInputRef.current?.focus();
@@ -203,7 +215,7 @@ export function QuickAddTaskDialog({
       checklistText.trim().length > 0 ||
       staged.length > 0 ||
       selectedLabelIds.size > 0 ||
-      assigneeId !== null ||
+      assigneeId !== defaultAssigneeId ||
       dueAt !== ""
     );
   }
@@ -335,7 +347,7 @@ export function QuickAddTaskDialog({
         title: title.trim(),
         description: isRichTextEmpty(description) ? undefined : description,
         priority: priority !== "none" ? priority : undefined,
-        assigneeId: assigneeId ?? undefined,
+        assigneeId,
         dueAt: dueAt ? new Date(dueAt) : undefined,
         sourceText: sourceText ?? undefined,
       });
@@ -625,6 +637,7 @@ export function QuickAddTaskDialog({
               <div className="flex flex-wrap items-center gap-1.5">
                 <PriorityPicker onChange={setPriority} value={priority} />
                 <AssigneePicker
+                  defaultId={defaultAssigneeId}
                   members={members.data ?? []}
                   onChange={setAssigneeId}
                   value={assigneeId}

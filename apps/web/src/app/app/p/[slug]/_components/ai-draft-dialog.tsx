@@ -170,6 +170,11 @@ export function AiDraftDialog({
     [columns],
   );
   const defaultColumnId = initialColumnId ?? sortedColumns[0]?.id ?? null;
+  const defaultAssigneeId =
+    api.board.get.useQuery(
+      { boardId },
+      { select: (b) => b.defaultAssigneeId },
+    ).data ?? null;
 
   const [message, setMessage] = useState("");
   const [issues, setIssues] = useState<EditableIssue[] | null>(null);
@@ -217,7 +222,7 @@ export function AiDraftDialog({
             confidence: issue.confidence,
             priority: issue.priority,
             labelIds: issue.labelIds,
-            assigneeId: issue.assigneeId,
+            assigneeId: issue.assigneeId ?? defaultAssigneeId,
             dueAt: issue.dueAt,
             estimatePomodoros: issue.estimatePomodoros,
             variantIndex: 0,
@@ -254,7 +259,7 @@ export function AiDraftDialog({
           description: v.description || undefined,
           priority: i.priority,
           labelIds: i.labelIds,
-          assigneeId: i.assigneeId ?? undefined,
+          assigneeId: i.assigneeId,
           dueAt: i.dueAt ? new Date(i.dueAt) : undefined,
           estimatePomodoros: i.estimatePomodoros,
           checklist: v.checklist.length > 0 ? v.checklist : undefined,

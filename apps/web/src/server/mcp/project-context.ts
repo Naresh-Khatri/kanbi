@@ -26,6 +26,7 @@ export const projectContextOutput = {
     name: z.string(),
     description: z.string().nullable(),
     authoringGuidance: z.string().nullable(),
+    defaultAssigneeId: z.string().nullable(),
   }),
   boardId: z.string(),
   columns: z.array(
@@ -59,6 +60,7 @@ export async function loadProjectContext(projectId: string) {
       name: project.name,
       description: project.description,
       authoringGuidance: project.systemPrompt,
+      defaultAssigneeId: project.defaultAssigneeId,
       boardId: board.id,
     })
     .from(project)
@@ -122,6 +124,7 @@ export async function loadProjectContext(projectId: string) {
       name: projectRow.name,
       description: projectRow.description,
       authoringGuidance: projectRow.authoringGuidance,
+      defaultAssigneeId: projectRow.defaultAssigneeId,
     },
     boardId: projectRow.boardId,
     columns,

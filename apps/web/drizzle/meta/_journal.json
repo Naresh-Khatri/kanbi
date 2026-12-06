@@ -183,6 +183,13 @@
       "when": 1795970169449,
       "tag": "0025_media_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796549874995,
+      "tag": "0026_project_default_assignee",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import { MembersSection } from "./members-section";
 import { MilestonesSection } from "./milestones-section";
 import { NotificationsSection } from "./notifications-section";
 import { SharingSection } from "./sharing-section";
+import { TaskDefaultsSection } from "./task-defaults-section";
 
 function useProject(slug: string) {
   return api.project.bySlug.useQuery({ slug }).data;
@@ -25,6 +26,11 @@ export function GeneralSettings({ slug }: { slug: string }) {
   return (
     <>
       <GeneralSection canWrite={canWrite} projectId={project.id} slug={slug} />
+      <TaskDefaultsSection
+        canWrite={canWrite}
+        projectId={project.id}
+        slug={slug}
+      />
       <AiContextSection
         canWrite={canWrite}
         projectId={project.id}
