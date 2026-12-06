@@ -204,8 +204,8 @@ export const SortableColumn = memo(function SortableColumn({
         taskCount={tasks.length}
         totalTaskCount={totalTaskCount}
       />
-      {/* bleed to column edge: card checkboxes fit (x overflow = cards shift sideways), scrollbar sits in gutter */}
-      <ScrollArea className="-mx-1.5 -mt-1.5 min-h-0 flex-1 *:data-[orientation=vertical]:mx-0.5! *:data-[orientation=vertical]:w-1! *:data-[slot=scroll-area-viewport]:overflow-x-hidden!">
+      {/* bleed to column edge (w-auto: base size-full cancels -mx); card checkboxes fit, scrollbar sits in gutter */}
+      <ScrollArea className="-mx-1.5 -mt-1.5 min-h-0 w-auto flex-1 *:data-[orientation=vertical]:mx-0.5! *:data-[orientation=vertical]:w-1! *:data-[slot=scroll-area-viewport]:overflow-x-hidden!">
         <div
           className="relative flex min-h-16 flex-col gap-2 px-1.5 pt-1.5 pb-1"
           ref={setDropRef}
