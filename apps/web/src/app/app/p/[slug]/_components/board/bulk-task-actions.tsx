@@ -46,14 +46,15 @@ export function BulkTaskActions({
   onMilestone?: () => void;
 }) {
   const reduce = useReducedMotion();
-  // transform strings = compositor; -translate-x-1/2 uses `translate`, no clash
+  // transform strings = compositor
   const hidden = reduce
     ? { opacity: 0 }
     : { opacity: 0, transform: "translateY(8px) scale(0.98)" };
   return (
     <motion.div
       animate={{ opacity: 1, transform: "translateY(0px) scale(1)" }}
-      className="absolute bottom-4 left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2"
+      // full-width wrapper = @container sized to board, not viewport (sidebar)
+      className="@container pointer-events-none absolute inset-x-4 bottom-4 z-40 flex justify-center"
       exit={{
         ...hidden,
         transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] },
@@ -63,7 +64,7 @@ export function BulkTaskActions({
     >
       <Toolbar
         aria-label="Selected tasks"
-        className="bg-popover overflow-x-auto shadow-lg/5"
+        className="bg-popover pointer-events-auto max-w-full overflow-x-auto shadow-lg/5 [scrollbar-width:none]"
       >
         <span className="shrink-0 px-2 text-sm font-medium tabular-nums">
           {count} selected
@@ -130,21 +131,13 @@ export function BulkTaskActions({
             <TagIcon aria-hidden="true" />
           </QuickEditButton>
           {onMilestone ? (
-            <ToolbarButton
-              onClick={onMilestone}
-              render={<Button size="sm" variant="ghost" />}
-            >
+            <QuickEditButton label="Milestone" onClick={onMilestone}>
               <FlagIcon aria-hidden="true" />
-              Milestone
-            </ToolbarButton>
+            </QuickEditButton>
           ) : null}
-          <ToolbarButton
-            onClick={onArchive}
-            render={<Button size="sm" variant="ghost" />}
-          >
+          <QuickEditButton label="Archive" onClick={onArchive}>
             <ArchiveIcon aria-hidden="true" />
-            Archive
-          </ToolbarButton>
+          </QuickEditButton>
         </ToolbarGroup>
         <ToolbarSeparator />
         <Tooltip>
@@ -175,7 +168,7 @@ function QuickEditButton({
   onClick,
 }: {
   children: React.ReactNode;
-  hotkey: string;
+  hotkey?: string;
   label: string;
   onClick: () => void;
 }) {
@@ -185,15 +178,22 @@ function QuickEditButton({
         render={
           <ToolbarButton
             onClick={onClick}
-            render={<Button size="sm" variant="ghost" />}
+            render={
+              <Button
+                className="@max-[56rem]:aspect-square @max-[56rem]:px-0"
+                size="sm"
+                variant="ghost"
+              />
+            }
           />
         }
       >
         {children}
-        {label}
+        {/* ~full bar width; narrower -> icon + tooltip */}
+        <span className="@max-[56rem]:sr-only">{label}</span>
       </TooltipTrigger>
       <TooltipPopup>
-        {label} <Kbd>{hotkey}</Kbd>
+        {label} {hotkey ? <Kbd>{hotkey}</Kbd> : null}
       </TooltipPopup>
     </Tooltip>
   );
